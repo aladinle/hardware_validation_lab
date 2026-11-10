@@ -31,6 +31,7 @@ urlpatterns = [
     path("api/v1/jobs/<uuid:job_id>/result", evidence_api.result),
     path("api/v1/jobs/<uuid:job_id>/attempts/<uuid:execution_id>/result", evidence_api.result),
     path("api/v1/projects/<uuid:project_id>/batches/<uuid:batch_id>", api.batch_detail),
+    path("api/v1/projects/<uuid:project_id>/history", api.report_history),
     path("api/v1/projects/<uuid:project_id>/schedules", schedule_api.schedules),
     path("api/v1/projects/<uuid:project_id>/schedules/<uuid:schedule_id>", schedule_api.schedule_detail),
     path("api/v1/outputs/<uuid:output_id>", evidence_api.output),

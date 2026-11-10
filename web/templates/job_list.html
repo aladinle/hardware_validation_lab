@@ -5,6 +5,8 @@
         <a href="{% url 'job_page' project.pk job.pk %}">{{ job.snapshot.test_name }}</a>
         <p>{{ job.snapshot.device_name }} · {{ job.snapshot.device_source }}</p>
         <p class="small">{{ job.created_at|date:'M j, Y H:i T' }}</p>
+        {% if page == 'results' %}<p>First attempt {{ job.first_outcome }} · Software {{ job.snapshot.software_commit|default:"unknown" }}
+          {% if job.snapshot.rerun_of %} · Deliberate rerun{% endif %}</p>{% endif %}
         <p><a href="{% url 'batch_page' project.pk job.batch_id %}">Batch progress</a></p>
         {% if job.cancellation and not job.cancellation.termination_confirmed_at %}<p>Cancellation pending</p>{% endif %}
       </div>

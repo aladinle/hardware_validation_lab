@@ -143,11 +143,21 @@ def project(request, project_id, section="overview"):
         outcome = ExecutionResult.objects.filter(attempt__job_id=OuterRef("pk")).order_by("-attempt__epoch").values("outcome")[:1]
         history = scoped_jobs.annotate(recorded_outcome=Subquery(outcome)).select_related("cancellation").order_by("-created_at", "pk")
         results = history.filter(recorded_outcome__isnull=False)
-        if section == "overview":
+        if section == "results":
+            from contracts.v1 import ContractError
+            from .reporting import history as report_history
+            try:
+                ctx.update(report_history(scoped_jobs, request.GET))
+            except ContractError as exc:
+                return HttpResponse(str(exc), status=400)
+            filters = request.GET.copy()
+            filters.pop("page", None)
+            ctx["filter_query"] = filters.urlencode()
+        elif section == "overview":
             active = history.filter(state__in=("queued", "reserved", "running"))
             ctx.update(active_count=active.count(), result_count=results.count(), jobs=active[:5], recent_results=results[:5])
         else:
-            ctx["jobs"] = (results if section == "results" else history)[:50]
+            ctx["jobs"] = history[:50]
     if ctx["is_manager"]:
         ctx["members"] = Membership.objects.filter(project=ctx["project"]).select_related("user")
         from django.db.models import Q

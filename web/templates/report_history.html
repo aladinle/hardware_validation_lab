@@ -1,0 +1,39 @@
+<section class="card">
+  <div class="card-head"><div><h2>Recorded outcomes</h2>
+    <p>{{ counts.total }} runs · {{ counts.passed }} PASS · {{ counts.failed }} FAIL · {{ counts.infrastructure }} infrastructure errors or timeouts · {{ counts.cancelled }} cancelled</p>
+  </div></div>
+  <details class="card-form" {% if filter_query %}open{% endif %}>
+    <summary>Filter or compare runs</summary>
+    <form method="get">
+      <p><label for="history-device">Device ID</label><input id="history-device" name="device" value="{{ filters.device }}"></p>
+      <p><label for="history-version">Test version ID</label><input id="history-version" name="version" value="{{ filters.version }}"></p>
+      <p><label for="history-commit">Software commit</label><input id="history-commit" name="commit" value="{{ filters.commit }}" placeholder="Commit or unknown"></p>
+      <p><label for="history-firmware">Firmware</label><input id="history-firmware" name="firmware" value="{{ filters.firmware }}" placeholder="Firmware or unknown"></p>
+      <p><label for="history-lineage">Run lineage</label><select id="history-lineage" name="lineage">
+        <option value="">All runs</option>
+        <option value="first" {% if filters.lineage == 'first' %}selected{% endif %}>Original runs</option>
+        <option value="rerun" {% if filters.lineage == 'rerun' %}selected{% endif %}>Deliberate reruns</option>
+      </select></p>
+      <p><label for="history-left">First job ID to compare</label><input id="history-left" name="left" value="{{ request.GET.left }}"></p>
+      <p><label for="history-right">Second job ID to compare</label><input id="history-right" name="right" value="{{ request.GET.right }}"></p>
+      <button type="submit">Apply</button>
+    </form>
+  </details>
+  {% if comparison %}
+    <div class="card-form"><h3>Run comparison</h3>
+      {% for job in comparison %}
+        <p><a href="{% url 'job_page' project.pk job.pk %}">{{ job.snapshot.test_name }} · {{ job.snapshot.device_name }}</a>
+          <br>Software {{ job.snapshot.software_commit|default:"unknown" }} · Firmware {{ job.snapshot.firmware|default:"unknown" }}
+          <br>First attempt {{ job.first_outcome }} · Latest stored {{ job.recorded_outcome }}
+          · <a href="/api/v1/jobs/{{ job.pk }}/attempts/{{ job.reported_execution }}/result">Execution report</a>
+        </p>
+      {% endfor %}
+    </div>
+  {% endif %}
+  {% include 'job_list.html' with empty_title='No results yet' empty_text='Stored simulator results appear here after evidence is accepted.' %}
+  <nav class="card-form" aria-label="Results pages">
+    {% if previous_page %}<a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ previous_page }}">Previous page</a>{% endif %}
+    <span>Page {{ page_number }}</span>
+    {% if next_page %}<a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ next_page }}">Next page</a>{% endif %}
+  </nav>
+</section>

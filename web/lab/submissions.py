@@ -15,7 +15,7 @@ from django.db.models import Q
 from django.http import Http404
 from django.utils import timezone
 from contracts.agents_v1 import ids
-from contracts.v1 import ContractError, manifest, parse_submission
+from contracts.v1 import ContractError, identifier, manifest, parse_submission
 from contracts.plugins import executable_manifest, validate_manifest, validate_parameters
 from .access import scope
 from .models import (AgentDevice, Artifact, Batch, Device, DeviceGrant, DispatchPolicy, Job, JobRequiredDevice, Membership, Project, Role, Run,
@@ -193,6 +193,16 @@ def prepare_submission(actor, payload, *, simulated_only=False):
 @transaction.atomic
 def submit(actor, key, payload, *, schedule_occurrence=False):
     validate_key(key)
+    provenance = {}
+    if isinstance(payload, dict) and ({"pipeline_id", "rerun_of"} & payload.keys()):
+        payload = payload.copy()
+        if "pipeline_id" in payload:
+            pipeline = payload.pop("pipeline_id")
+            if not isinstance(pipeline, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,95}", pipeline):
+                raise ContractError("Use a bounded pipeline identifier.")
+            provenance["pipeline_id"] = pipeline
+        if "rerun_of" in payload:
+            provenance["rerun_of"] = identifier(payload.pop("rerun_of"))
     coordinated_ids = ()
     if isinstance(payload, dict) and "coordinated_device_ids" in payload:
         from .dispatch import enabled
@@ -209,6 +219,7 @@ def submit(actor, key, payload, *, schedule_occurrence=False):
     )
     coordinated_devices = []
     canonical_request = asdict(request)
+    canonical_request.update(provenance)
     if coordinated_ids:
         if len(validated) != 1 or request.items[0].device_id not in coordinated_ids:
             raise ContractError("Use one test item with its primary device included in the coordinated set.")
@@ -232,6 +243,16 @@ def submit(actor, key, payload, *, schedule_occurrence=False):
         ):
             raise Rejected("COORDINATED_SCOPE", "Configure the requested devices for this version on one enrolled agent.", 409)
         canonical_request["coordinated_device_ids"] = coordinated_ids
+    if "rerun_of" in provenance:
+        if len(validated) != 1 or coordinated_ids:
+            raise ContractError("A deliberate rerun requires one independent job.")
+        prior = Job.objects.filter(
+            pk=provenance["rerun_of"], batch__project=project, batch__requester=user,
+            batch__principal=principal, version=validated[0][1], device=validated[0][2],
+            state__in=["completed", "quarantined", "blocked", "expired", "cancelled"],
+        ).first()
+        if prior is None or "coordinated_devices" in prior.snapshot:
+            raise Rejected("RERUN_UNAVAILABLE", "Select an accessible finished job on this device and test version.", 404)
     request_hash = checksum(canonical_request)
     requester_key = f"service:{principal.pk}" if principal else f"user:{user.pk}"
     if schedule_occurrence:
@@ -256,6 +277,7 @@ def submit(actor, key, payload, *, schedule_occurrence=False):
             snapshot["coordinated_devices"] = [
                 {"id": str(member_device.pk), "name": member_device.name} for member_device in coordinated_devices
             ]
+        snapshot.update(provenance)
         job = Job.objects.create(batch=batch, version=version, device=device, expected=expected, actual=actual,
                                  parameters=item.parameters, snapshot=snapshot, queue_deadline=timezone.now() + timedelta(seconds=request.queue_seconds))
         Run.objects.create(job=job)

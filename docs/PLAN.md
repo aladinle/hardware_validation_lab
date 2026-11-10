@@ -6,7 +6,7 @@ Reconciled 2026-11-03. Project name: **Hardware Validation Lab**. LabFlow is the
 
 Combine the original user brief (sections 1-8) with LabFlow Detailed Implementation Plan (18 pages, planning version 1.0, 2026-11-03). Preserve the original Django stack, four human roles, project isolation, hardware safety and later technology portfolio. Add the PDF's CAN comparison, versioned API, durable submissions, agent journal/reconciliation, CI CLI/reporting, schedules and measurable failure-injection gates. Its copy-ready prompt is reference material, not separate implementation authority.
 
-**M3.1–M3.7 are merged into local main. M3C is on the coordinated reservations feature branch for review.** See [M3C.md](M3C.md) and [STATUS.md](STATUS.md) for evidence and limits. Simulated release requires current stopped, cleanup, evidence, readiness and fencing proof. Physical readiness is unknown.
+**M4's local CI client and reporting are merged into local main.** See [M4.md](M4.md) and [STATUS.md](STATUS.md) for evidence and limits. Hosted CI remains a separate part of the M4 gate. Simulated release requires current stopped, cleanup, evidence, readiness and fencing proof.
 
 Initial target: one lab, one or two stations, one device per job, independent parallel jobs, desktop and phone browsers. Projects remain authorization boundaries within a lab. Coordinated multi-device work is retained for its own later gate. No Apple affiliation/certification or validation on unavailable Mac hardware. No shared human credentials, invented results or claimed physical validation from simulation.
 
@@ -103,6 +103,8 @@ Proposed unmeasured demo targets: assignment within 5 seconds on a ready agent/l
 **M3C separate review gate:** coordinated multi-device execution atomically reserves the entire required resource set or waits holding none. Test reversed resource-order competition, full-set rollback and fairness. The implementation for review uses one workload on one simulator agent with an explicit set of 2–20 devices. See [M3C.md](M3C.md).
 
 ### M4 - CI client, pipelines and backend reporting
+
+See the [local CI and reporting implementation](M4.md) for setup, results and the hosted verification boundary.
 
 Provider-independent CLI: upload/submit/wait/cancel/collect/outcome, stable machine-readable output and separate human logs. Pipeline idempotency keys and immutable inputs link pipeline/build/software/test versions. Produce schema-versioned JSON, human details and JUnit; exit 0=PASS, 1=FAIL, 2=ERROR/TIMEOUT/CANCELLED/unknown. Report evaluated assertions/errors/skipped-not-evaluated accurately. Preserve the final outcome while collecting after failure (`when: always` in GitLab); runner death can prevent CI uploads but backend/spooled evidence remains available. Client poll timeout requests cancellation/reports uncertainty; never release hardware from CLI.
 

@@ -9,7 +9,7 @@ description = "Typed contracts, native idle agent, synthetic CAN comparator and 
 requires-python = ">=3.11"
 
 [tool.setuptools]
-packages = ["contracts", "agent", "workloads"]
+packages = ["contracts", "agent", "workloads", "lab_ci"]
 
 [project.scripts]
 hvl-agent = "agent.__main__:main"
@@ -17,6 +17,7 @@ hvl-compare = "workloads.__main__:main"
 hvl-runner = "agent.runner_cli:main"
 hvl-journal = "agent.journal_cli:main"
 hvl-poller = "agent.poller:main"
+hvl-ci = "lab_ci.__main__:main"
 
 [tool.ruff]
 target-version = "py311"
