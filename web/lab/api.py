@@ -97,14 +97,16 @@ def version_data(version):
 
 
 def job_data(job):
-    from .evidence import result_data
+    from .evidence import attempt_history
     from .simulation import cancel_data
     from .models import Cancellation
-    result=result_data(job)
+    history = list(attempt_history(job))
+    latest = history[-1] if history and job.state in ('completed', 'quarantined') else {}
     return {"schema_version": 1, "id": str(job.pk), "run_id": str(job.run.pk), "batch_id": str(job.batch_id),
-            "state": job.state, "outcome": result['runner']['outcome'] if result else 'CANCELLED' if job.state=='cancelled' else None, "execution_available": False,
+            "state": job.state, "outcome": 'CANCELLED' if job.state=='cancelled' else latest.get('execution_result__outcome'), "execution_available": False,
+            "retry_not_before": job.retry_not_before, "attempts": history,
             "cancellation":cancel_data(Cancellation.objects.filter(job=job).first()),
-            "evidence_status": result['runner']['evidence_status'] if result else 'PENDING',
+            "evidence_status": latest.get('execution_result__evidence_status') or 'PENDING',
             "queue_deadline": job.queue_deadline.isoformat(), "queue_deadline_elapsed": job.queue_deadline <= timezone.now(),
             "created_at": job.created_at.isoformat(), "snapshot": job.snapshot}
 
@@ -193,6 +195,20 @@ def job_detail(request, actor, job_id):
     if permitted is None:
         raise Http404
     return JsonResponse(job_data(permitted))
+
+
+def batch_jobs(actor, project_id, batch_id):
+    user, project, role, member, _ = locked_scope(actor, project_id)
+    jobs = list(visible_jobs(actor, user, project, role, member).filter(batch_id=batch_id).order_by('created_at', 'pk'))
+    if not jobs:
+        raise Http404
+    return jobs
+
+
+@api_view(['GET'])
+def batch_detail(request, actor, project_id, batch_id):
+    return JsonResponse({"schema_version": 1, "batch_id": str(batch_id),
+                         "jobs": [job_data(job) for job in batch_jobs(actor, project_id, batch_id)]})
 
 
 @api_view(["POST"])

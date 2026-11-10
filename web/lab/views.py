@@ -140,7 +140,7 @@ def project(request, project_id, section="overview"):
         from django.db.models import OuterRef, Subquery
         member = Membership.objects.filter(user=request.user, project=ctx["project"], active=True).first()
         scoped_jobs = visible_jobs(Actor(request.user.pk), request.user, ctx["project"], ctx["role"], member)
-        outcome = ExecutionResult.objects.filter(attempt__job_id=OuterRef("pk")).values("outcome")[:1]
+        outcome = ExecutionResult.objects.filter(attempt__job_id=OuterRef("pk")).order_by("-attempt__epoch").values("outcome")[:1]
         history = scoped_jobs.annotate(recorded_outcome=Subquery(outcome)).select_related("cancellation").order_by("-created_at", "pk")
         results = history.filter(recorded_outcome__isnull=False)
         if section == "overview":

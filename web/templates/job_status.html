@@ -6,6 +6,7 @@
   {% if stale_contact %}<p class="notice">Simulator contact is stale. The allocation remains held.</p>{% endif %}
   {% if job.dispatch_reason %}<p><strong>Dispatch status:</strong> <code>{{ job.dispatch_reason }}</code></p>{% endif %}
   {% if job.state == 'queued' %}<p><strong>Queue deadline:</strong> {{ job.queue_deadline|date:'M j, Y H:i T' }}{% if job.queue_deadline < now %} · elapsed{% endif %}</p>{% endif %}
+  {% if job.retry_not_before %}<p>Retry eligible after {{ job.retry_not_before|date:'M j, Y H:i:s T' }}.</p>{% endif %}
   <p id="job-outcome"><strong>Outcome:</strong> {% if result %}{{ result.runner.outcome }}{% elif job.state == 'cancelled' %}CANCELLED · Not evaluated{% else %}Not evaluated{% endif %}</p>
   {% if result %}
     <h2>Stored execution result</h2>
@@ -13,7 +14,7 @@
     <p>Evaluation: {{ result.runner.evaluation_status }} · Cleanup: {{ result.runner.cleanup_status }} · Evidence: {{ result.runner.evidence_status }}</p>
     <p>Backend received: {{ result.received_at }} · Local process termination confirmed: {{ result.runner.termination_confirmed|yesno:'Yes,No' }}</p>
     <p>Evidence receipt acknowledged. Reservations: {% if result.leases_released %}Released after simulator checks{% else %}Held{% endif %}.</p>
-    <p><a href="/api/v1/jobs/{{ job.pk }}/result">View versioned execution report (JSON)</a></p>
+    <p><a href="/api/v1/jobs/{{ job.pk }}/attempts/{{ result.execution_id }}/result">View versioned execution report (JSON)</a></p>
     <ul class="artifact-list">
       {% for output in result.outputs %}
         <li><a href="/api/v1/outputs/{{ output.id }}">Download {{ output.name }}</a> · {{ output.size }} bytes<br>SHA-256 <code>{{ output.sha256 }}</code></li>
@@ -21,5 +22,15 @@
     </ul>
   {% elif job.state != 'cancelled' %}
     <p>Backend evidence is pending.</p>
+  {% endif %}
+  {% if history %}
+    <h2>Attempt history</h2>
+    <ol>
+      {% for entry in history %}
+        <li>Epoch {{ entry.epoch }} · {{ entry.state }}{% if entry.execution_result__outcome %}
+          · <a href="/api/v1/jobs/{{ job.pk }}/attempts/{{ entry.id }}/result">{{ entry.execution_result__outcome }} report</a>{% endif %}
+        </li>
+      {% endfor %}
+    </ol>
   {% endif %}
 </div>

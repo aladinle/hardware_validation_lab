@@ -12,10 +12,10 @@ from django.contrib import messages
 from django.conf import settings
 from contracts.plugins import validate_manifest
 from contracts.v1 import ContractError
-from .api import visible_jobs
+from .api import batch_jobs, job_data, visible_jobs
 from .forms import DraftForm, InputForm, QueueForm
 from .models import Cancellation, Job, Membership, Role, TestDefinition, TestVersion
-from .evidence import result_data
+from .evidence import attempt_history, result_data
 from .simulation import cancel_data, request_cancel
 from .submissions import Actor, Rejected, approval, edit_draft, locked_scope, publish, submit, upload, version_grant
 from .views import context
@@ -138,7 +138,7 @@ def job_page(request, project_id, job_id):
     if job is None:
         raise Http404
     cancellation = cancel_data(Cancellation.objects.filter(job=job).first())
-    attempt = job.attempts.select_related("agent").first()
+    attempt = job.attempts.select_related("agent").order_by("-epoch").first()
     now = timezone.now()
     stale_contact = (
         attempt is not None and job.state in ("reserved", "running")
@@ -149,8 +149,25 @@ def job_page(request, project_id, job_id):
     )
     template = "job_status.html" if request.GET.get("status") == "1" else "job.html"
     return render(request, template, {
-        **ctx, "job": job, "result": result_data(job), "cancellation": cancellation,
+        **ctx, "job": job,
+        "result": result_data(job, attempt.pk) if attempt and job.state in ("completed", "quarantined") else None,
+        "history": list(attempt_history(job)), "cancellation": cancellation,
         "attempt": attempt, "can_cancel": can_cancel, "now": now, "stale_contact": stale_contact,
+    })
+
+
+@login_required
+@require_safe
+@never_cache
+@transaction.atomic
+def batch_page(request, project_id, batch_id):
+    ctx = context(request, project_id, "Test Runs")
+    try:
+        jobs = batch_jobs(Actor(request.user.pk), project_id, batch_id)
+    except Rejected as exc:
+        return HttpResponse(exc.message, status=exc.status)
+    return render(request, "batch.html", {
+        **ctx, "batch_id": batch_id, "jobs": [job_data(job) for job in jobs],
     })
 
 

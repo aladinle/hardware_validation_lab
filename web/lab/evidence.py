@@ -144,12 +144,22 @@ def permitted_job(request,actor,job_id):
     return permitted
 
 
-def result_data(job):
-    result=ExecutionResult.objects.filter(attempt__job=job).select_related('attempt').first()
+def result_data(job, execution_id=None):
+    results = ExecutionResult.objects.filter(attempt__job=job).select_related('attempt')
+    if execution_id is not None:
+        results = results.filter(attempt_id=execution_id)
+    result = results.order_by('-attempt__epoch').first()
     if result is None:return None
     from .models import SimulationRelease
     return {**result.report,'received_at':result.received_at.isoformat(),'lifecycle':result.attempt.state,
             'evidence_acknowledged':True,'leases_released':SimulationRelease.objects.filter(attempt=result.attempt).exists()}
+
+
+def attempt_history(job):
+    return job.attempts.order_by('epoch').values(
+        'id', 'epoch', 'state', 'created_at', 'execution_result__outcome', 'simulation_release__released_at',
+        'execution_result__evidence_status',
+    )
 
 
 def download_response(output):

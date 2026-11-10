@@ -191,6 +191,7 @@ class Job(models.Model):
     queue_deadline = models.DateTimeField()
     state = models.CharField(max_length=20, default="queued", choices=[(s,s.title()) for s in ("queued","reserved","running","completed","cancelled","quarantined","blocked","expired")])
     dispatch_reason = models.CharField(max_length=80, blank=True)
+    retry_not_before = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -301,7 +302,10 @@ class Attempt(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=['job'], name='one_m2b5_attempt_per_job'),
+        constraints = [models.UniqueConstraint(fields=['job', 'epoch'], name='unique_job_attempt_epoch'),
+                       models.UniqueConstraint(fields=['job'], condition=models.Q(
+                           state__in=['reserved', 'running', 'awaiting_evidence', 'quarantined']),
+                           name='one_unresolved_attempt_per_job'),
                        models.CheckConstraint(condition=models.Q(epoch__gte=1), name='attempt_epoch_positive')]
 
 
@@ -377,3 +381,31 @@ class SimulationRelease(models.Model):
     administrator = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
     proof = models.JSONField()
     released_at = models.DateTimeField(auto_now_add=True)
+
+
+class Schedule(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey(Project, on_delete=models.PROTECT)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner_epoch = models.PositiveIntegerField()
+    idempotency_key = models.CharField(max_length=128)
+    zone = models.CharField(max_length=80)
+    local_time = models.TimeField()
+    submission = models.JSONField()
+    enabled = models.BooleanField(default=True)
+    next_at = models.DateTimeField()
+
+    class Meta:
+        indexes = [models.Index(fields=['enabled', 'next_at'], name='schedule_due_idx')]
+        constraints = [models.UniqueConstraint(fields=['project', 'owner', 'idempotency_key'], name='schedule_request_key')]
+
+
+class ScheduleOccurrence(models.Model):
+    schedule = models.ForeignKey(Schedule, on_delete=models.PROTECT, related_name='occurrences')
+    scheduled_at = models.DateTimeField()
+    batch = models.OneToOneField(Batch, on_delete=models.PROTECT, null=True)
+    reason = models.CharField(max_length=80, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['schedule', 'scheduled_at'], name='unique_schedule_occurrence')]

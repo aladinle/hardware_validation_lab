@@ -144,11 +144,13 @@ def version_grant(actor, project_id, member_id, version_id, granted):
     audit(user, project, "version_grant.changed", f"{member.pk}:{version.pk}:{granted}")
 
 
-@transaction.atomic
-def submit(actor, key, payload):
-    request = parse_submission(payload)
+def validate_key(key):
     if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", key):
         raise ContractError("Idempotency-Key must contain 1-128 letters, digits, dots, underscores, colons or hyphens.")
+
+
+def prepare_submission(actor, payload, *, simulated_only=False):
+    request = parse_submission(payload)
     user, project, role, member, principal = locked_scope(actor, request.project_id)
     member = current_member(user, project)
     if member is None or member.role not in {Role.ADMIN, Role.ENGINEER, Role.OPERATOR}:
@@ -169,7 +171,9 @@ def submit(actor, key, payload):
             raise Rejected("FORBIDDEN_DEVICE", f"Item {index} needs a device grant.", 403)
         if principal and (not principal.versions.filter(pk=version.pk).exists() or not principal.devices.filter(pk=device.pk).exists()):
             raise Rejected("FORBIDDEN_SERVICE_SCOPE", f"Item {index} is outside this service scope.", 403)
-        spec, declared = validate_manifest(version.manifest)
+        spec, declared = validate_manifest(version.manifest, executable=simulated_only)
+        if simulated_only and device.source != 'simulated':
+            raise Rejected('SIMULATOR_REQUIRED', 'Only simulated inventory can be scheduled.', 403)
         if not set(spec.capabilities) <= set(device.capabilities):
             raise Rejected("NO_MATCHING_CAPABILITY", f"Item {index} has no matching device capability.")
         validate_parameters(spec.name, item.parameters, declared_header=declared)
@@ -182,8 +186,17 @@ def submit(actor, key, payload):
             read_input(artifact)
             inputs.append(artifact)
         validated.append((item, version, device, *inputs))
+    return request, user, project, principal, validated
+
+
+@transaction.atomic
+def submit(actor, key, payload, *, schedule_occurrence=False):
+    validate_key(key)
+    request, user, project, principal, validated = prepare_submission(actor, payload, simulated_only=schedule_occurrence)
     request_hash = checksum(asdict(request))
     requester_key = f"service:{principal.pk}" if principal else f"user:{user.pk}"
+    if schedule_occurrence:
+        requester_key = f"schedule:{user.pk}"
     existing = Batch.objects.filter(requester_key=requester_key, idempotency_key=key).first()
     if existing:
         if existing.request_sha256 != request_hash:

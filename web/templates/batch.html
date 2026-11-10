@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="card">
+  <div class="card-head">
+    <div><h1>Batch progress</h1><p><code>{{ batch_id }}</code></p></div>
+    <a href="{% url 'batch_page' project.pk batch_id %}">Refresh progress</a>
+  </div>
+  <div class="record-list">
+    {% for job in jobs %}
+      <article class="record">
+        <div>
+          <a href="{% url 'job_page' project.pk job.id %}">{{ job.snapshot.test_name }}</a>
+          <p>{{ job.snapshot.device_name }} · {{ job.snapshot.device_source }}</p>
+          {% if job.retry_not_before %}<p>Retry backoff</p>{% endif %}
+        </div>
+        <span class="tag">{{ job.state|capfirst }} · {{ job.outcome|default:"Not evaluated" }}</span>
+      </article>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

@@ -9,7 +9,7 @@
   <p><strong>Reference header:</strong> {{ job.parameters.header_bytes }} bytes</p>
   <p><strong>Job ID:</strong> <code>{{ job.pk }}</code></p>
   <p><strong>Run ID:</strong> <code>{{ job.run.pk }}</code></p>
-  <p><strong>Batch ID:</strong> <code>{{ job.batch_id }}</code></p>
+  <p><strong>Batch:</strong> <a href="{% url 'batch_page' project.pk job.batch_id %}"><code>{{ job.batch_id }}</code></a></p>
   <div id="job-poll" data-status-url="{% url 'job_page' project.pk job.pk %}?status=1">
     <p id="poll-feedback" role="status">Status shown as of page load.</p>
     {% include 'job_status.html' %}
