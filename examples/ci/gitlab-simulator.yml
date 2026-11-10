@@ -1,0 +1,30 @@
+# Optional local include for an authorized GitLab simulator pipeline.
+simulator_can:
+  stage: verify
+  tags: [hvl-simulator]
+  services: []
+  variables:
+    LAB_CI_ACTUAL_FILE: examples/can/actual-missing.hex
+  resource_group: "simulator-$LAB_CI_DEVICE_ID"
+  rules:
+    - if: '$LAB_CI_SIMULATOR_ENABLED == "1" && $CI_COMMIT_REF_PROTECTED == "true"'
+      when: manual
+    - when: never
+  script:
+    - mkdir -p artifacts
+    - |
+      set -- python -m lab_ci run \
+        --project "$LAB_CI_PROJECT_ID" --version "$LAB_CI_VERSION_ID" --device "$LAB_CI_DEVICE_ID" \
+        --expected examples/can/expected-header.hex \
+        --actual "$LAB_CI_ACTUAL_FILE" --header-bytes 2 \
+        --software-commit "$CI_COMMIT_SHA" --pipeline-id "gitlab:$CI_PROJECT_ID:$CI_PIPELINE_ID" \
+        --key "gitlab:$CI_PROJECT_ID:$CI_PIPELINE_ID:simulator_can" \
+        --output "artifacts/ci-$CI_JOB_ID"
+      if [ -n "$LAB_CI_RERUN_OF" ]; then set -- "$@" --rerun-of "$LAB_CI_RERUN_OF"; fi
+      "$@"
+  artifacts:
+    when: always
+    access: developer
+    paths: ["artifacts/ci-$CI_JOB_ID/"]
+    reports:
+      junit: "artifacts/ci-$CI_JOB_ID/junit.xml"

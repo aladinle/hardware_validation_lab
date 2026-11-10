@@ -3,9 +3,9 @@
 Read this file and docs/STATUS.md before continuation; then docs/PLAN.md and relevant implementation.
 
 - Canonical roadmap: docs/PLAN.md, reconciled 2026-11-03; docs/REQUIREMENTS.md is its coverage/evidence checklist. Original/PDF milestone numbers are historical; use PLAN's crosswalk.
-- Active scope: M3C coordinated simulator reservations on features/m3c-coordinated-reservations. Read docs/M3C.md and STATUS. Physical readiness/execution remains unavailable. Unsafe and legacy allocations stay held.
-- M3.1–M3.7 are merged into local main. Review M3C before continuing to M4.
-- Preserve work and inspect Git status first. The user authorized the M3.4–M3.7 local merge. Use features/ for feature branches. No automatic commits/pushes/merges/publication/external accounts/spending/host security changes.
+- Active scope: M4 CI client and reporting merged into local main. Read docs/M4.md and STATUS. Hosted CI verification remains open.
+- M5 requires a separate continuation request.
+- Preserve work and inspect Git status first. The user authorized the M4 local merge and clone to D:\Self Projects\Hardware Validation Lab. Use features/ for feature branches. No automatic commits/pushes/merges/publication/external accounts/spending/host security changes.
 - No additional agents unless the user requests them. GitHub origin: https://github.com/aladinle/hardware_validation_lab.git. Use verified TLS; per-command Windows schannel works without changing host trust settings.
 - Django server templates and minimal JavaScript; SQLite is quick-start only. PostgreSQL is integration authority. Never claim PostgreSQL scheduling correctness from SQLite tests.
 - Keep Django ORM/migrations/auth; do not migrate to FastAPI/SQLAlchemy/Alembic to match the PDF. Add typed v1 API/contracts and native agent packages incrementally. PDF execution_id maps to Attempt ID; use PLAN's canonical lifecycle/outcome/evaluation mapping.

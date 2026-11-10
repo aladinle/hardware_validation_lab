@@ -73,13 +73,13 @@ M2B work is decomposed into eight tasks (all eight implemented locally with M2B.
 | T09 | Fixed allowlisted read-only Windows inventory, native USB/serial compatibility, Linux-only capability gating | M5: actual OS/driver tests; no generic PowerShell API | planned/conditional |
 | T10 | Opt-in attach only registered/ready/approved/authorized/resource-limited; unknown/reconnected hardware not auto-ready | M5: unregistered/revoked policy/replug scenarios | planned |
 | T11 | Physical serial/CAN only with compatible owned equipment; rollback/power cycle only with real supported hardware | M5 selected path; further adapter-specific authorization | conditional |
-| C01 | Platform CI lint/static/unit/permission/PostgreSQL/simulator/build/artifacts; distinguish local versus hosted | M2A configuration/M4 actual pipeline | partial: CI config, static/package/PG18.1 local checks; hosted CI/simulator planned |
-| C02 | Hardware CI through provider-independent upload/submit/wait/cancel/collect/outcome CLI/scoped token | M4: actual regression FAIL/fix PASS/outage ERROR | planned |
-| C03 | Pipeline idempotency/immutable inputs/commit/test version; JSON/JUnit/human report and attempt lineage | M4: lost response versus deliberate rerun | planned |
-| C04 | Exit mapping preserves failure during collect, when:always, runner-death evidence limits; client timeout cannot release device | M4: FAIL/error/poll timeout/CI runner loss | planned |
-| C05 | Manual/protected dedicated tagged physical jobs, no untrusted-branch personal runner credentials | M4/M5: runner/token policy audit | planned |
-| C06 | Authorized history/compare by device/firmware/software/test, first-attempt/rerun and failure/error metrics | M4: immutable queries/export restrictions | planned |
-| C07 | Overnight manifest and explicit parser-vs-UI change-impact policy, not invented AI selection | M4: runnable declared coverage example | planned |
+| C01 | Platform CI lint/static/unit/permission/PostgreSQL/simulator/build/artifacts; distinguish local versus hosted | M2A configuration/M4 actual pipeline | partial: platform CI configuration and local PostgreSQL/package checks; hosted execution pending |
+| C02 | Hardware CI through provider-independent upload/submit/wait/cancel/collect/outcome CLI/scoped token | M4: actual regression FAIL/fix PASS/outage ERROR | local installed CLI verified; hosted runner pending |
+| C03 | Pipeline idempotency/immutable inputs/commit/test version; JSON/JUnit/human report and attempt lineage | M4: lost response versus deliberate rerun | local one-job replay, linked rerun and collected JSON/JUnit/human reports verified |
+| C04 | Exit mapping preserves failure during collect, when:always, runner-death evidence limits; client timeout cannot release device | M4: FAIL/error/poll timeout/CI runner loss | local exit codes, lost reply and deadline verified; hosted artifact upload pending |
+| C05 | Manual/protected dedicated tagged physical jobs, no untrusted-branch personal runner credentials | M4/M5: runner/token policy audit | protected simulator template; actual runner policy and physical deployment pending |
+| C06 | Authorized history/compare by device/firmware/software/test, first-attempt/rerun and failure/error metrics | M4: immutable queries/export restrictions | local paginated filters, comparison, scoped metrics and artifact denial verified |
+| C07 | Overnight manifest and explicit parser-vs-UI change-impact policy, not invented AI selection | M4: runnable declared coverage example | daily manifest and declared parser versus UI coverage documented |
 
 ## Operations, later technology and demonstration
 

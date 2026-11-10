@@ -1,0 +1,23 @@
+{
+  "timezone": "America/Los_Angeles",
+  "local_time": "01:30",
+  "submission": {
+    "queue_seconds": 28800,
+    "items": [
+      {
+        "version_id": "VERSION_UUID",
+        "device_id": "SIMULATED_DEVICE_A_UUID",
+        "expected_artifact_id": "REFERENCE_ARTIFACT_UUID",
+        "actual_artifact_id": "MATCHING_ARTIFACT_UUID",
+        "parameters": {"header_bytes": 2}
+      },
+      {
+        "version_id": "VERSION_UUID",
+        "device_id": "SIMULATED_DEVICE_B_UUID",
+        "expected_artifact_id": "REFERENCE_ARTIFACT_UUID",
+        "actual_artifact_id": "MISSING_BYTE_ARTIFACT_UUID",
+        "parameters": {"header_bytes": 2}
+      }
+    ]
+  }
+}

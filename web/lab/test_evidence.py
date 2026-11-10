@@ -101,6 +101,34 @@ class EvidenceTests(DispatchFixture,TestCase):
         for model in (ExecutionEvent,OutputArtifact,ExecutionResult):
             with self.assertRaises(DatabaseError), transaction.atomic():model.objects.filter(pk=model.objects.first().pk).delete()
 
+    def test_scoped_history_and_deliberate_rerun_preserve_original_result(self):
+        self.setup_result()
+        self.stage()
+        self.assertEqual(self.finalize().status_code, 200)
+        payload = {**self.payload, "pipeline_id": "fixture:build:2", "software_commit": "abcdef1",
+                   "rerun_of": str(self.job.pk)}
+        batch, created = submit(Actor(self.operator.pk), "new-build", payload)
+        self.assertTrue(created)
+        replay, created = submit(Actor(self.operator.pk), "new-build", payload)
+        self.assertFalse(created)
+        self.assertEqual(replay.pk, batch.pk)
+        rerun = batch.jobs.get()
+        self.assertEqual(rerun.snapshot["rerun_of"], str(self.job.pk))
+        self.assertEqual(rerun.snapshot["pipeline_id"], "fixture:build:2")
+        self.assertEqual(ExecutionResult.objects.get(attempt=self.attempt).outcome, "PASS")
+
+        url = f"/api/v1/projects/{self.project.pk}/history"
+        self.client.force_login(self.operator)
+        history = self.client.get(url, {"lineage": "first", "firmware": "unknown"}).json()
+        self.assertEqual(history["counts"]["total"], 1)
+        self.assertEqual(history["jobs"][0]["job_id"], str(self.job.pk))
+        self.assertEqual(self.client.get(url, {"page": 402}).status_code, 400)
+        portal = reverse("section", args=[self.project.pk, "results"])
+        self.assertContains(self.client.get(portal), "First attempt PASS")
+        DeviceGrant.objects.filter(membership=self.member, device=self.device).delete()
+        self.assertEqual(self.client.get(url).json()["counts"]["total"], 0)
+        self.assertEqual(self.client.get(f"/api/v1/jobs/{self.job.pk}/result").status_code, 404)
+
     def test_incomplete_evidence_never_finalizes_and_retry_can_finish(self):
         self.setup_result()
         self.api('receipt',{**self.identity,'completion_sha256':self.value})

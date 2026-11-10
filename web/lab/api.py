@@ -219,6 +219,19 @@ def batch_detail(request, actor, project_id, batch_id):
                          "jobs": [job_data(job) for job in batch_jobs(actor, project_id, batch_id)]})
 
 
+@api_view(["GET"])
+def report_history(request, actor, project_id):
+    from .reporting import history, history_entry
+    user, project, role, member, _ = locked_scope(actor, project_id)
+    page = history(visible_jobs(actor, user, project, role, member), request.GET)
+    return JsonResponse({
+        "schema_version": 1, "jobs": [history_entry(job) for job in page["jobs"]],
+        "comparison": [history_entry(job) for job in page["comparison"]],
+        "counts": page["counts"], "page": page["page_number"],
+        "previous_page": page["previous_page"], "next_page": page["next_page"],
+    })
+
+
 @api_view(["POST"])
 def drafts(request, actor, project_id):
     definition = edit_draft(actor, project_id, body(request))

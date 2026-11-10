@@ -1,3 +1,21 @@
+# M4 local CI and reporting review
+
+**2026-11-09.** M3C was merged into local main as `2d53455` from feature commit `12056ad`. The user approved merging the local M4 implementation from `features/m4-ci-reporting` and cloning the repository to drive D. The checks below are from the implementation review.
+
+| Check | Actual evidence |
+| --- | --- |
+| PostgreSQL regression | `manage.py test lab -v 1 --noinput` passed 209 tests in 84.635 seconds on PostgreSQL 18.1. The tests cover scoped report queries, deliberate rerun identity, corrupt-download handling and distinct JUnit failure, error and skipped cases. Fresh schema, migration drift and system checks passed. M4 adds no migration. |
+| Installed CI command | Built with `python -m build --wheel --no-isolation` and installed the wheel in a separate CLI environment. Ran `hvl-ci` over loopback HTTP against PostgreSQL, the scheduler and an installed Windows simulator agent. The missing-byte fixture returned exit 1 with offset 3 in its downloaded report. The linked fixed run returned exit 0 and retained the earlier FAIL. Both produced JSON, human details, JUnit and digest-verified evidence. |
+| Lost reply and deadline | Dropped the first successful submit reply at the test client's transport boundary. The actual HTTP retry returned the same job and PostgreSQL contained one request for that key. A one-second CLI wait on a reserved job requested cancellation, reported uncertainty and left all four leases held. |
+| Permission and outage | A different service principal could read neither the job nor its output. Rotating the original principal's token denied the old token and let the replacement read the earlier result. Stopping the isolated API produced ERROR with exit 2. |
+| Portal | Compared real FAIL and PASS records in the in-app browser with a 390×844 override. The document width was 375 px with no horizontal overflow. The failed job displayed report download links. The CLI exercised the actual download, and the deadline test exercised cancellation over HTTP. |
+
+Changed the installable `lab_ci` command, accepted job provenance, scoped history API and Results page, and the optional GitLab simulator example and overnight manifest. Ruff, dependency and documentation checks passed. Private evidence is in `.local/m4-pg.txt`, `.local/m4-native-final.txt`, `.local/m4-native-final-proof` and `.local/m4-phone-comparison.jpg`. Review credentials were retired and the isolated servers stopped.
+
+The evidence covers local Windows simulation and a browser viewport. Hosted GitLab runner execution and artifact publication remain open parts of the M4 gate. Hosted verification requires an explicitly authorized CI environment before moving to M5. [Five-minute walkthrough and exercises](M4.md)
+
+---
+
 # M3C coordinated reservations review
 
 **2026-11-09.** M3.4–M3.7 were merged into local main as `93c4bab` from feature commit `a6ec7c3`. M3C is implemented for review on `features/m3c-coordinated-reservations`.
