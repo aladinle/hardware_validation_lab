@@ -4,10 +4,11 @@ import os
 from pathlib import Path
 
 parser=argparse.ArgumentParser()
+parser.add_argument('--suite', choices=['b7', 'b8'], default='b7')
 parser.add_argument('--case',choices=['lost_reply','upload_failure','agent_crash','cancel','detach','disconnect','revocation'],required=True)
 parser.add_argument('--state-file',required=True);parser.add_argument('--journal-root',required=True);parser.add_argument('--wheel',required=True)
 args=parser.parse_args()
-if Path(args.state_file).name!='b7-'+args.case+'-state.json':raise SystemExit('Use exact isolated review state file.')
+if Path(args.state_file).name!=f'{args.suite}-{args.case}-state.json':raise SystemExit('Use exact isolated review state file.')
 from agent import poller
 from agent.journal import Journal
 from agent.transport import Transport
@@ -19,7 +20,7 @@ original=Journal.deliver
 def deliver(self,*values,**options):
     def checkpoint(name,data):
         if name=='launched':
-            marker=Path(args.journal_root).parent/('b7-'+args.case+'-launched.marker')
+            marker=Path(args.journal_root).parent/f'{args.suite}-{args.case}-launched.marker'
             marker.write_text('contained native worker passed launch gate')
             if args.case=='agent_crash':os._exit(88)
     return original(self,*values,**options,_checkpoint=checkpoint)

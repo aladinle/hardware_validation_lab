@@ -121,6 +121,8 @@ def project(request, project_id, section="overview"):
     ctx.update({"page": section, "invite_form": InviteForm(), "roles": Role.choices})
     if section == "catalog":
         from .models import TestVersion
+        from .portal_jobs import executable_versions
+        ctx["queue_versions"] = set(executable_versions(request.user, ctx["project"]).values_list("pk", flat=True))
         member = Membership.objects.filter(user=request.user, project=ctx["project"], active=True).first()
         ctx["catalog_entries"] = []
         for definition in ctx["tests"]:
@@ -128,11 +130,24 @@ def project(request, project_id, section="overview"):
             if ctx["role"] != Role.ADMIN and not (ctx["role"] == Role.ENGINEER and definition.created_by_id == request.user.pk):
                 versions = versions.filter(testgrant__membership=member)
             ctx["catalog_entries"].append({"test": definition, "versions": versions.distinct().order_by("number")})
-    if section == "runs":
+    if section in {"overview", "devices"}:
+        from .portal_jobs import station_rows
+        ctx["stations"] = station_rows(ctx["devices"])
+    if section in {"overview", "runs", "results"}:
         from .api import visible_jobs
+        from .models import ExecutionResult
         from .submissions import Actor
+        from django.db.models import OuterRef, Subquery
         member = Membership.objects.filter(user=request.user, project=ctx["project"], active=True).first()
-        ctx["jobs"] = visible_jobs(Actor(request.user.pk), request.user, ctx["project"], ctx["role"], member).order_by("-created_at")[:50]
+        scoped_jobs = visible_jobs(Actor(request.user.pk), request.user, ctx["project"], ctx["role"], member)
+        outcome = ExecutionResult.objects.filter(attempt__job_id=OuterRef("pk")).values("outcome")[:1]
+        history = scoped_jobs.annotate(recorded_outcome=Subquery(outcome)).select_related("cancellation").order_by("-created_at", "pk")
+        results = history.filter(recorded_outcome__isnull=False)
+        if section == "overview":
+            active = history.filter(state__in=("queued", "reserved", "running"))
+            ctx.update(active_count=active.count(), result_count=results.count(), jobs=active[:5], recent_results=results[:5])
+        else:
+            ctx["jobs"] = (results if section == "results" else history)[:50]
     if ctx["is_manager"]:
         ctx["members"] = Membership.objects.filter(project=ctx["project"]).select_related("user")
         from django.db.models import Q

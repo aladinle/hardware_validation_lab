@@ -3,9 +3,9 @@
 Read this file and docs/STATUS.md before continuation; then docs/PLAN.md and relevant implementation.
 
 - Canonical roadmap: docs/PLAN.md, reconciled 2026-11-03; docs/REQUIREMENTS.md is its coverage/evidence checklist. Original/PDF milestone numbers are historical; use PLAN's crosswalk.
-- Active scope: M2B.7 simulator fault matrix, registered synthetic IO models, readiness, cancellation and explicit safe simulated release implemented locally on features/m2b.7-simulator-cancellation-readiness, at review. Read docs/M2B_7.md and STATUS. Stop before M2B.8. Physical readiness/execution remains unavailable; unsafe/legacy allocations are not force-released.
-- M2B has eight tasks in docs/M2B.md. .1-.7 are locally implemented with recorded limits; .8 is planned. New continuation starts .8 only after review, not the remaining roadmap.
-- Preserve work; inspect Git status first. User committed/pushed/merged M2B.6; clean main baseline 946eebb was verified. User explicitly requested features/ for the new branch. No automatic commits/pushes/merges/publication/external accounts/spending/host security changes. M2B.7 merge requires explicit approval.
+- Active scope: M2B.8 simulator portal is merged into local main. Read docs/M2B_8.md and STATUS. Physical readiness/execution remains unavailable. Unsafe and legacy allocations stay held.
+- M2B has eight tasks in docs/M2B.md. All eight are locally implemented with recorded limits. Start M3 only after the user authorizes its first task.
+- Preserve work and inspect Git status first. The user authorized the M2B.8 local merge. The user requested features/ for feature branches. No automatic commits/pushes/merges/publication/external accounts/spending/host security changes.
 - No additional agents unless the user requests them. GitHub origin: https://github.com/aladinle/hardware_validation_lab.git. Use verified TLS; per-command Windows schannel works without changing host trust settings.
 - Django server templates and minimal JavaScript; SQLite is quick-start only. PostgreSQL is integration authority. Never claim PostgreSQL scheduling correctness from SQLite tests.
 - Keep Django ORM/migrations/auth; do not migrate to FastAPI/SQLAlchemy/Alembic to match the PDF. Add typed v1 API/contracts and native agent packages incrementally. PDF execution_id maps to Attempt ID; use PLAN's canonical lifecycle/outcome/evaluation mapping.

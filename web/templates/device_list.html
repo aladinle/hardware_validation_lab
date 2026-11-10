@@ -1,2 +1,6 @@
 {% if is_manager %}<p class="card-form"><a href="{% url 'agents' project.pk %}">Manage agent enrollment & contact</a></p>{% endif %}
-{% if devices %}<div class="record-list">{% for device in devices %}<article class="record"><a href="{% url 'detail' project.pk 'device' device.pk %}">{{ device.name }}</a><span class="tag">{{ device.get_source_display }} · Not registered{% if not device.enabled %} · Disabled{% endif %}</span></article>{% endfor %}</div>{% else %}<div class="empty"><div class="empty-icon" aria-hidden="true">▣</div><h3>No connected devices</h3><p>No authorized hardware has been registered.<br>Discovery will begin with the simulator in M2.</p><span class="tag">Awaiting registration</span></div>{% endif %}
+<div class="record-list">
+  {% for station in stations %}
+    <article class="record"><div><a href="{% url 'detail' project.pk 'device' station.device.pk %}">{{ station.device.name }}</a><p class="small">{{ station.device.get_source_display }} · Physical readiness unknown</p></div><span class="tag">{{ station.label }}</span></article>
+  {% empty %}<div class="empty"><h3>No permitted devices</h3><p>Device records appear after catalog setup and access grants.</p></div>{% endfor %}
+</div>
