@@ -94,17 +94,26 @@ def authority(job):
     member=current_member(user,project)
     if member is None or member.role not in {Role.ADMIN,Role.ENGINEER,Role.OPERATOR} or job.snapshot.get('session_epoch') != user.session_epoch:
         raise Rejected('REQUESTER_REVOKED','Requester authority is unavailable.',403)
-    version,device=job.version,job.device
-    if not device.enabled or device.source!='simulated' or version.definition.project_id != project.pk or device.project_id != project.pk:
+    version = job.version
+    devices = job_devices(job)
+    device_ids = [device.pk for device in devices]
+    if version.definition.project_id != project.pk or any(
+        not device.enabled or device.source != 'simulated' or device.project_id != project.pk for device in devices
+    ):
         raise Rejected('FORBIDDEN_DEVICE','Only enabled same-project synthetic inventory can dispatch.',403)
-    if not TestGrant.objects.filter(membership=member,version=version,test=version.definition).exists() or not DeviceGrant.objects.filter(membership=member,device=device).exists():
+    if not TestGrant.objects.filter(membership=member,version=version,test=version.definition).exists() or (
+        DeviceGrant.objects.filter(membership=member,device_id__in=device_ids).count() != len(devices)
+    ):
         raise Rejected('GRANT_REVOKED','Current explicit version/device grants required.',403)
     if not TestApproval.objects.filter(version=version,revoked_at=None).exists():
         raise Rejected('APPROVAL_REVOKED','Current approval is unavailable.',403)
-    if principal and (not current_principal.versions.filter(pk=version.pk).exists() or not current_principal.devices.filter(pk=device.pk).exists()):
+    if principal and (not current_principal.versions.filter(pk=version.pk).exists() or
+                      current_principal.devices.filter(pk__in=device_ids).count() != len(devices)):
         raise Rejected('SERVICE_SCOPE_REVOKED','Service scope is unavailable.',403)
     spec,header=validate_manifest(version.manifest,executable=True)
-    if version.manifest!=job.snapshot['manifest'] or checksum(version.manifest)!=job.snapshot['manifest_sha256'] or not set(spec.capabilities)<=set(device.capabilities):
+    if version.manifest!=job.snapshot['manifest'] or checksum(version.manifest)!=job.snapshot['manifest_sha256'] or any(
+        not set(spec.capabilities) <= set(device.capabilities) for device in devices
+    ):
         raise Rejected('IMMUTABLE_CONTEXT_CONFLICT','Version snapshot/capability mismatch.',409)
     validate_parameters(spec.name,job.parameters,declared_header=header)
     for role,artifact in (('expected',job.expected),('actual',job.actual)):
@@ -112,6 +121,20 @@ def authority(job):
             raise Rejected('INPUT_REVOKED','Input authority or accepted checksum is unavailable.',403)
         read_input(artifact)
     return project
+
+
+def job_devices(job):
+    if 'coordinated_devices' not in job.snapshot:
+        return [job.device]
+    recorded = {entry['id'] for entry in job.snapshot['coordinated_devices']}
+    devices = list(Device.objects.filter(pk__in=job.required_devices.values('device_id')).order_by('pk'))
+    if {str(device.pk) for device in devices} != recorded or str(job.device_id) not in recorded or len(devices) < 2:
+        raise Rejected('IMMUTABLE_CONTEXT_CONFLICT', 'The coordinated device set differs from the accepted request.', 409)
+    return devices
+
+
+def bindings_match(agent, devices):
+    return AgentDevice.objects.filter(agent=agent, device__in=devices, active=True).count() == len(devices)
 
 
 def agent_ready(agent,*,fresh=True):
@@ -143,20 +166,21 @@ def schedule_once():
     if not 1 <= count <= MAX_WORKER_SLOTS:
         raise Rejected('INVALID_CAPACITY', 'Use between 1 and 16 simulator worker slots.', 409)
 
-    candidates = Job.objects.filter(
-        state='queued', device__dispatch_policy__enabled=True,
-        version_id=F('device__dispatch_policy__version_id'),
+    candidates = Job.objects.filter(state='queued').filter(
+        Q(device__dispatch_policy__enabled=True, version_id=F('device__dispatch_policy__version_id'))
+        | Q(required_devices__isnull=False)
     ).filter(Q(retry_not_before__isnull=True) | Q(retry_not_before__lte=timezone.now())
-             | Q(queue_deadline__lte=timezone.now())).order_by('created_at', 'pk').values_list('pk', flat=True)
+             | Q(queue_deadline__lte=timezone.now())).order_by('created_at', 'pk').values_list('pk', flat=True).distinct()
+    waiting_resources = set()
     for job_id in candidates.iterator(chunk_size=20):
-        execution, capacity_available = try_assignment(job_id, count)
+        execution, capacity_available = try_assignment(job_id, count, waiting_resources)
         if execution or not capacity_available:
             return execution
     return None
 
 
 @transaction.atomic
-def try_assignment(job_id, count):
+def try_assignment(job_id, count, waiting_resources):
     # Only allocator transactions take this clock. Each candidate releases its
     # locks before the next one, so it never accumulates requester/project locks.
     clock = resource('global', 'allocation_clock')
@@ -191,24 +215,36 @@ def try_assignment(job_id, count):
 
     try:
         project = authority(job)
-        policy = DispatchPolicy.objects.filter(device=job.device, version=job.version, enabled=True).first()
-        if policy is None:
+        devices = job_devices(job)
+        policies = list(DispatchPolicy.objects.filter(device__in=devices, version=job.version, enabled=True))
+        if len(policies) != len(devices) or len({policy.agent_id for policy in policies}) != 1:
             return None, True
-        agent = Agent.objects.select_for_update().get(pk=policy.agent_id)
+        agent = Agent.objects.select_for_update().get(pk=policies[0].agent_id)
         agent_ready(agent)
-        if agent.project_id != project.pk or not AgentDevice.objects.filter(agent=agent, device=job.device, active=True).exists():
+        if agent.project_id != project.pk or not bindings_match(agent, devices):
             raise Rejected('AGENT_SCOPE_REVOKED', 'Current agent/device binding required.', 403)
         if agent.execution_package_sha256 != job.version.manifest['plugin_package_sha256']:
             raise Rejected('PACKAGE_MISMATCH', 'Installed package differs from approved version.', 409)
         from .simulation import require_ready
-        simulator = require_ready(agent, job.device)
-        shared = list(policy.shared_resources.all())
-        if not shared or any(row.project_id != project.pk or row.kind != 'shared' for row in shared):
-            raise Rejected('SHARED_SCOPE_INVALID', 'Explicit same-project shared resources required.', 409)
-        resources = [slot, resource('device', str(job.device_id), project),
-                     resource('agent', str(agent.pk), project), *shared]
-        locked = list(Resource.objects.select_for_update().filter(pk__in=[row.pk for row in resources]).order_by('pk'))
-        if any(row.quarantined for row in locked) or Lease.objects.filter(resource__in=locked, released_at=None).exists():
+        scenarios = {require_ready(agent, device).scenario for device in devices}
+        if len(scenarios) != 1:
+            return None, True
+        scenario = scenarios.pop()
+        resource_ids = {resource('agent', str(agent.pk), project).pk}
+        resource_ids.update(resource('device', str(device.pk), project).pk for device in devices)
+        for policy in policies:
+            shared = list(policy.shared_resources.all())
+            if not shared or any(row.project_id != project.pk or row.kind != 'shared' for row in shared):
+                raise Rejected('SHARED_SCOPE_INVALID', 'Explicit same-project shared resources required.', 409)
+            resource_ids.update(row.pk for row in shared)
+        locked = list(Resource.objects.select_for_update().filter(pk__in=resource_ids | {slot.pk}).order_by('pk'))
+        if any(row.quarantined for row in locked):
+            return None, True
+        if resource_ids & waiting_resources or Lease.objects.filter(resource__in=locked, released_at=None).exists():
+            if len(devices) > 1:
+                # Protect an older eligible group against younger overlapping
+                # work in this scan without holding any of its leases.
+                waiting_resources.update(resource_ids)
             return None, True
         # Keep new epochs above every existing fence, including pre-M3 leases.
         if clock.fencing_epoch == 0:
@@ -219,10 +255,10 @@ def try_assignment(job_id, count):
         deadline=timezone.now()+ASSIGNMENT_WINDOW
         assignment=parse_delivery({'schema_version':1,'source':'server_simulated_assignment','agent_id':str(agent.pk),
             'project_id':str(project.pk),'execution_id':str(uuid4()),'job_id':str(job.pk),
-            'device_ids':[str(job.device_id)],'epoch':epoch,'deadline':deadline.isoformat(),'manifest':job.version.manifest,
-            'simulation':{'scenario':simulator.scenario,'journal_id':str(agent.journal_id)},
+            'device_ids':[str(device.pk) for device in devices],'epoch':epoch,'deadline':deadline.isoformat(),'manifest':job.version.manifest,
+            'simulation':{'scenario':scenario,'journal_id':str(agent.journal_id)},
             'parameters':job.parameters,'limits':asdict(Limits(cpu_percent=100 if agent.execution_platform=='Linux' else 50,
-                wall_seconds=1 if simulator.scenario=='timeout' else 30 if simulator.scenario=='cooperative_wait' else 10)),
+                wall_seconds=1 if scenario=='timeout' else 30 if scenario=='cooperative_wait' else 10)),
             'inputs':[{'role':role,'artifact_id':str(artifact.pk),'size':artifact.size,'sha256':artifact.sha256}
                       for role,artifact in (('expected',job.expected),('actual',job.actual))]},source='server_simulated_assignment')
         attempt=Attempt(id=assignment['execution_id'],job=job,agent=agent,epoch=epoch,state='reserved',assignment=assignment,deadline=deadline)
@@ -253,10 +289,12 @@ def held_leases(attempt, *, lock=False):
             lease.resource = by_id[lease.resource_id]
     project_id = attempt.job.batch.project_id
     resources = {(lease.resource.kind, lease.resource.project_id, lease.resource.key) for lease in leases}
-    expected = {('device', project_id, str(attempt.job.device_id)), ('agent', project_id, str(attempt.agent_id))}
+    device_ids = {str(device.pk) for device in job_devices(attempt.job)}
+    expected = {('device', project_id, device_id) for device_id in device_ids}
+    expected.add(('agent', project_id, str(attempt.agent_id)))
     slots = resources & {('global', None, key) for key in slot_keys(MAX_WORKER_SLOTS)}
     shared = {row for row in resources if row[0] == 'shared' and row[1] == project_id}
-    if len(slots) != 1 or not shared or resources != expected | slots | shared or any(
+    if set(attempt.assignment.get('device_ids', ())) != device_ids or len(slots) != 1 or not shared or resources != expected | slots | shared or any(
         lease.released_at is not None or lease.epoch != attempt.epoch or lease.resource.fencing_epoch != attempt.epoch
         for lease in leases
     ):
@@ -283,7 +321,7 @@ def guard(agent,execution_id,epoch,claim,*,allow_finalized=False,for_evidence=Fa
     agent_ready(agent,fresh=False)
     if agent.execution_package_sha256!=attempt.assignment['manifest']['plugin_package_sha256']:
         raise Rejected('PACKAGE_MISMATCH','Package changed; allocation remains held.',409)
-    if not AgentDevice.objects.filter(agent=agent,device=attempt.job.device,active=True).exists():
+    if not bindings_match(agent, job_devices(attempt.job)):
         raise Rejected('AGENT_SCOPE_REVOKED','Agent device binding changed.',403)
     if for_evidence and attempt.state != 'quarantined' and not finalized:
         failure = allocation_failure(attempt, agent, leases)

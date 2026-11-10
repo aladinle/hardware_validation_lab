@@ -14,10 +14,11 @@ from django.db import transaction
 from django.db.models import Q
 from django.http import Http404
 from django.utils import timezone
+from contracts.agents_v1 import ids
 from contracts.v1 import ContractError, manifest, parse_submission
 from contracts.plugins import executable_manifest, validate_manifest, validate_parameters
 from .access import scope
-from .models import (Artifact, Batch, Device, DeviceGrant, Job, Membership, Project, Role, Run,
+from .models import (AgentDevice, Artifact, Batch, Device, DeviceGrant, DispatchPolicy, Job, JobRequiredDevice, Membership, Project, Role, Run,
                      ServicePrincipal, ServiceToken, TestApproval, TestDefinition, TestGrant, TestVersion, User)
 from .services import audit, digest
 
@@ -192,8 +193,46 @@ def prepare_submission(actor, payload, *, simulated_only=False):
 @transaction.atomic
 def submit(actor, key, payload, *, schedule_occurrence=False):
     validate_key(key)
-    request, user, project, principal, validated = prepare_submission(actor, payload, simulated_only=schedule_occurrence)
-    request_hash = checksum(asdict(request))
+    coordinated_ids = ()
+    if isinstance(payload, dict) and "coordinated_device_ids" in payload:
+        from .dispatch import enabled
+        enabled()
+        if schedule_occurrence:
+            raise ContractError("Daily schedules use independent jobs.")
+        payload = payload.copy()
+        raw_ids = payload.pop("coordinated_device_ids")
+        if not isinstance(raw_ids, list) or not 2 <= len(raw_ids) <= 20:
+            raise ContractError("A coordinated reservation needs 2 to 20 device IDs.")
+        coordinated_ids = ids(raw_ids)
+    request, user, project, principal, validated = prepare_submission(
+        actor, payload, simulated_only=schedule_occurrence or bool(coordinated_ids),
+    )
+    coordinated_devices = []
+    canonical_request = asdict(request)
+    if coordinated_ids:
+        if len(validated) != 1 or request.items[0].device_id not in coordinated_ids:
+            raise ContractError("Use one test item with its primary device included in the coordinated set.")
+        version = validated[0][1]
+        member = current_member(user, project)
+        coordinated_devices = list(Device.objects.filter(
+            pk__in=coordinated_ids, project=project, source="simulated", enabled=True, devicegrant__membership=member,
+        ).order_by("pk"))
+        if len(coordinated_devices) != len(coordinated_ids) or (
+            principal and principal.devices.filter(pk__in=coordinated_ids).count() != len(coordinated_ids)
+        ):
+            raise Rejected("FORBIDDEN_DEVICE", "Every coordinated device requires current simulator access.", 403)
+        if any(not set(version.manifest["required_capabilities"]) <= set(device.capabilities) for device in coordinated_devices):
+            raise Rejected("NO_MATCHING_CAPABILITY", "Every coordinated device requires the test capability.")
+        policies = list(DispatchPolicy.objects.filter(
+            device__in=coordinated_devices, version=version, enabled=True, agent__project=project,
+        ))
+        if len(policies) != len(coordinated_devices) or len({policy.agent_id for policy in policies}) != 1 or (
+            AgentDevice.objects.filter(agent_id=policies[0].agent_id, device__in=coordinated_devices, active=True).count()
+            != len(coordinated_devices)
+        ):
+            raise Rejected("COORDINATED_SCOPE", "Configure the requested devices for this version on one enrolled agent.", 409)
+        canonical_request["coordinated_device_ids"] = coordinated_ids
+    request_hash = checksum(canonical_request)
     requester_key = f"service:{principal.pk}" if principal else f"user:{user.pk}"
     if schedule_occurrence:
         requester_key = f"schedule:{user.pk}"
@@ -213,10 +252,18 @@ def submit(actor, key, payload, *, schedule_occurrence=False):
                     "parameters": item.parameters, "inputs": {"expected": expected.sha256, "actual": actual.sha256},
                     "requester_id": user.pk, "service_principal_id": str(principal.pk) if principal else None,
                     "submission_token_id": str(actor.token_id) if actor.token_id else None, "session_epoch": user.session_epoch}
+        if coordinated_devices:
+            snapshot["coordinated_devices"] = [
+                {"id": str(member_device.pk), "name": member_device.name} for member_device in coordinated_devices
+            ]
         job = Job.objects.create(batch=batch, version=version, device=device, expected=expected, actual=actual,
                                  parameters=item.parameters, snapshot=snapshot, queue_deadline=timezone.now() + timedelta(seconds=request.queue_seconds))
         Run.objects.create(job=job)
-    audit(user, project, "batch.queued", batch.pk)
+        if coordinated_devices:
+            JobRequiredDevice.objects.bulk_create([
+                JobRequiredDevice(job=job, device=member_device) for member_device in coordinated_devices
+            ])
+    audit(user, project, "coordinated_job.queued" if coordinated_devices else "batch.queued", batch.pk)
     return batch, True
 
 

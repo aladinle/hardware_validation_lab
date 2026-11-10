@@ -9,7 +9,7 @@ from contracts.agents_v1 import schema, text, version
 from contracts.journal_v1 import sha
 from contracts.simulation_v1 import SCENARIOS
 from contracts.v1 import ContractError, identifier
-from .dispatch import RECOVERABLE_REASONS, authority, enabled, held_leases, receiver
+from .dispatch import RECOVERABLE_REASONS, authority, bindings_match, enabled, held_leases, job_devices, receiver
 from .models import (Agent, AgentDevice, Attempt, Cancellation, Device, Job, Lease, Membership, Resource,
                      Role, SimulationRelease, SimulatorState, User)
 from .services import audit, digest
@@ -28,16 +28,22 @@ def set_state(actor,project_id,device_id,*,attached,scenario='normal'):
     if type(attached) is not bool or scenario not in SCENARIOS:raise ContractError('Use fixed simulator state/profile.')
     link=AgentDevice.objects.filter(device=device,active=True).first()
     agent=Agent.objects.select_for_update().get(pk=link.agent_id) if link else None
-    if agent and active_attempts(agent.pk).filter(execution_result__isnull=True).exists() and attached:
+    device_attempts = Attempt.objects.filter(
+        leases__resource__project=project, leases__resource__kind='device',
+        leases__resource__key=str(device.pk), leases__released_at__isnull=True,
+    ).distinct()
+    if attached and (device_attempts.filter(execution_result__isnull=True).exists() or (
+        agent and active_attempts(agent.pk).filter(execution_result__isnull=True).exists()
+    )):
         raise Rejected('ALLOCATION_HELD','Cannot reattach/reprofile active execution.',409)
     state,_=SimulatorState.objects.update_or_create(device=device,defaults={'attached':attached,'scenario':scenario})
     if agent:
         agent.readiness_at=None;agent.save(update_fields=['readiness_at'])
     if not attached:
-        Resource.objects.filter(project=project,kind='device',key=str(device.pk),lease__released_at=None).update(quarantined=True)
-        if agent:
-            for attempt in active_attempts(agent.pk).filter(job__device=device):
-                Cancellation.objects.get_or_create(job=attempt.job,defaults={'reason':'SIMULATOR_DETACHED','requested_by':user})
+        Resource.objects.filter(project=project, kind='device', key=str(device.pk),
+                                lease__released_at=None, lease__isnull=False).update(quarantined=True)
+        for attempt in device_attempts:
+            Cancellation.objects.get_or_create(job=attempt.job,defaults={'reason':'SIMULATOR_DETACHED','requested_by':user})
     audit(user,project,'simulator.attached' if attached else 'simulator.detached',device.pk)
     return state
 
@@ -119,7 +125,9 @@ def control(agent_id,raw,payload):
             quarantine(attempt, failure)
         agent.execution_contact_at = timezone.now()
         agent.save(update_fields=['execution_contact_at'])
-        if not SimulatorState.objects.filter(device=attempt.job.device,attached=True).exists():reason='SIMULATOR_DETACHED'
+        devices = job_devices(attempt.job)
+        if SimulatorState.objects.filter(device__in=devices, attached=True).count() != len(devices):
+            reason = 'SIMULATOR_DETACHED'
         try:authority(attempt.job)
         except (Rejected,Http404,ContractError):reason='AUTHORITY_REVOKED'
     if reason:
@@ -152,14 +160,18 @@ def release(actor,job_id,*,execution_id=None):
     job.refresh_from_db(fields=['state', 'dispatch_reason'])
     existing=SimulationRelease.objects.filter(attempt=attempt).first()
     if existing:return {'released':True,'execution_id':str(attempt.pk),'hardware_ready':False}
-    if job.device.source!='simulated' or not agent.enabled or not hasattr(attempt,'execution_result'):
+    devices = job_devices(job)
+    if any(device.source != 'simulated' or not device.enabled or device.project_id != project.pk for device in devices) or (
+        not agent.enabled or not hasattr(attempt,'execution_result')
+    ):
         raise Rejected('UNSAFE_RELEASE','Stored stopped result and enabled simulator required.',409)
     from .dispatch import agent_ready
     agent_ready(agent,fresh=False)
     if (agent.execution_package_sha256 != attempt.assignment['manifest']['plugin_package_sha256']
-            or not AgentDevice.objects.filter(agent=agent, device=job.device, active=True).exists()):
+            or not bindings_match(agent, devices)):
         raise Rejected('UNSAFE_RELEASE','Original simulator scope and package are required.',409)
-    require_ready(agent,job.device)
+    for device in devices:
+        require_ready(agent, device)
     result=attempt.execution_result;observed=agent.readiness
     leases = held_leases(attempt, lock=True)
     recovered = attempt.state == 'quarantined' and job.dispatch_reason in RECOVERABLE_REASONS

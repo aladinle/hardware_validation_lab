@@ -1,3 +1,23 @@
+# M3C coordinated reservations review
+
+**2026-11-09.** M3.4–M3.7 were merged into local main as `93c4bab` from feature commit `a6ec7c3`. M3C is implemented for review on `features/m3c-coordinated-reservations`.
+
+| Check | Actual evidence |
+| --- | --- |
+| PostgreSQL regression | `manage.py test lab -v 1 --noinput` passed 205 tests in 83.763 seconds with the actual 0.8.0 wheel. The final M3C-focused run also passed, including the additional CSRF-protected portal form test. |
+| Contention and fairness | Two actual scheduler processes competed for the same two devices in opposite orders with two worker slots. The older job received the whole set. The other job held no leases. A blocked group's younger overlapping job stayed queued while an unrelated station advanced. |
+| Full rollback | A PostgreSQL trigger in the isolated test injected an error after the second lease insert. The attempt and both inserted leases rolled back, and the job stayed queued. Removing the test trigger let the complete six-lease set reserve normally. |
+| Native loopback execution | The installed Windows agent handled both devices under one execution ID. Two polls produced one native launch and one replay. A shared station key was reserved once, for five total leases. Explicit clean release freed all five before the reversed request reserved them. Detach of the secondary device during a later run produced confirmed CANCELLED and kept all five leases held in quarantine. |
+| Permissions and schema | API idempotency survived device-list reordering. Revoking the secondary grant denied current reads and blocked queued dispatch. The browser form required CSRF. Migration 0014 applied on fresh PostgreSQL, with no drift. System checks, Ruff, both dependency checks and documentation checks passed. |
+
+Changed submission and read authorization, PostgreSQL coordinated device membership and migration 0014, allocator and release/control checks, and the portal form and job status. Private logs are `.local/m3c-pg.txt`, `.local/m3c-focused.txt` and `.local/m3c-native.txt`. The native review used its own loopback server and retired only its own credentials, with leases, SQL results and journals retained.
+
+The implementation reserves 2–20 configured simulator devices on one agent for one approved workload. The live review exercised a two-device set. Portal verification used Django HTTP tests. Cross-agent coordination, physical execution and external deployment are outside this evidence.
+
+Review M3C before approving a merge or starting M4. [Five-minute walkthrough and three exercises](M3C.md)
+
+---
+
 # M3.4–M3.7 review
 
 **2026-11-09.** The approved M3.1–M3.3 merge is local main `065ae56`, from feature commit `ab49e65`. M3.4–M3.7 are implemented on `features/m3.4-m3.7-batches-schedules` for review.

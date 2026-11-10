@@ -52,6 +52,10 @@ def queue(request, project_id, version_id=None):
         data = form.cleaned_data
         payload = {"project_id": str(project_id), "queue_seconds": data["queue_seconds"], "items": [{"version_id": str(data["version"].pk), "device_id": str(data["device"].pk),
                    "expected_artifact_id": str(data["expected"].pk), "actual_artifact_id": str(data["actual"].pk), "parameters": {"header_bytes": data["header_bytes"]}}]}
+        if data.get("additional_devices"):
+            payload["coordinated_device_ids"] = [str(data["device"].pk)] + [
+                str(device.pk) for device in data["additional_devices"]
+            ]
         try:
             batch, created = submit(Actor(request.user.pk), data["idempotency_key"], payload)
         except (Rejected, ContractError) as exc:
