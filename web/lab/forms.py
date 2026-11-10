@@ -60,13 +60,29 @@ class QueueForm(forms.Form):
     idempotency_key = forms.RegexField(regex=r"^[A-Za-z0-9._:-]{1,128}$", max_length=128, help_text="Reuse this key only to retry the identical submission.")
     queue_seconds = forms.IntegerField(min_value=60, max_value=86400, initial=3600)
 
-    def __init__(self, *args, user, project, **kwargs):
+    def __init__(self, *args, user, project, simulator_version=None, **kwargs):
         from .models import Artifact, Device, Membership, TestVersion
-        from django.db.models import Q
         super().__init__(*args, **kwargs)
         member = Membership.objects.filter(user=user, project=project, active=True).first()
         self.fields["version"].queryset = TestVersion.objects.filter(definition__project=project, testgrant__membership=member, approvals__revoked_at=None, approvals__isnull=False).distinct()
-        self.fields["device"].queryset = Device.objects.filter(project=project, devicegrant__membership=member).distinct()
+        self.fields["device"].queryset = Device.objects.filter(project=project, devicegrant__membership=member, enabled=True).distinct()
+        if member is None:
+            self.fields["version"].queryset = self.fields["version"].queryset.none()
+            self.fields["device"].queryset = self.fields["device"].queryset.none()
+        if simulator_version is not None:
+            from contracts.plugins import validate_manifest
+            spec, header = validate_manifest(simulator_version.manifest, executable=True)
+            self.fields["version"].queryset = self.fields["version"].queryset.filter(pk=simulator_version.pk)
+            self.fields["version"].widget = forms.HiddenInput()
+            self.initial["version"] = simulator_version.pk
+            configured = self.fields["device"].queryset.filter(
+                source="simulated", dispatch_policy__enabled=True,
+                dispatch_policy__version=simulator_version, dispatch_policy__agent__project=project,
+            )
+            compatible = [device.pk for device in configured if set(spec.capabilities) <= set(device.capabilities)]
+            self.fields["device"].queryset = configured.filter(pk__in=compatible)
+            self.fields["header_bytes"].disabled = True
+            self.initial["header_bytes"] = header
         inputs = Artifact.objects.filter(project=project)
         if not user.is_superuser and (member is None or member.role != Role.ADMIN):
             inputs = inputs.filter(owner=user)

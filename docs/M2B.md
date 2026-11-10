@@ -1,6 +1,6 @@
 # M2B in eight reviewable tasks
 
-Decomposed 2026-11-05 at the user's request. The user subsequently authorized M2B.1; **M2B.1-.7 are now implemented locally**, with setup/evidence in [M2B_1.md](M2B_1.md). M2B.8 remains planned; explicit opt-in synthetic dispatch exists, with stored results/evidence and no physical hardware execution. See [M2B_2.md](M2B_2.md). [PLAN.md](PLAN.md) remains canonical; this document decomposes the unchanged parent acceptance gate. Evidence is in [STATUS.md](STATUS.md).
+Decomposed 2026-11-05 at the user's request. All eight tasks are implemented locally, with M2B.8 merged into local main. See [M2B_8.md](M2B_8.md) for the live simulator portal walkthrough and [STATUS.md](STATUS.md) for evidence. [PLAN.md](PLAN.md) remains canonical.
 
 ## Work sequence
 
@@ -12,14 +12,14 @@ Decomposed 2026-11-05 at the user's request. The user subsequently authorized M2
 | M2B.4 (local, review) | Durable local agent journal and spool | Restart/redelivery recognizes the same execution and cannot launch it twice | .3 |
 | M2B.5 (local, review) | Basic PostgreSQL assignment and agent polling | One authorized queued fixture becomes one durable exclusive assignment with epoch; revoked access/digest mismatch blocks dispatch | .1-.4 |
 | M2B.6 (local, review) | Results and authorized evidence delivery | Versioned JSON/human reports persist; upload replay is safe, conflicts and unauthorized access fail | .5 |
-| M2B.7 (local, review) | Simulator failures, cancellation and second plugins | Attach/detach/crash/disconnect/cancel/cleanup evidence is correct; readiness and file/network/communication simulation extend the registry | .3-.6 |
-| M2B.8 | Portal integration and final milestone review | Browser/HTTP -> native simulator agent -> SQL outcome -> authorized report; desktop/mobile states and complete failure matrix verified | .1-.7 |
+| M2B.7 (merged locally) | Simulator failures, cancellation and second plugins | Attach/detach/crash/disconnect/cancel/cleanup evidence is correct; readiness and file/network/communication simulation extend the registry | .3-.6 |
+| M2B.8 (merged locally) | Portal integration and final milestone review | Browser/HTTP -> native simulator agent -> SQL outcome -> authorized report; desktop/mobile states and complete failure matrix verified | .1-.7 |
 
 Work sequentially so each task builds on a reviewed interface. Every task stops with its own checkpoint/demo and optional learning questions. One task can take multiple two-hour sessions; eight tasks does **not** mean eight sessions. The earlier 18-26 engineering-hour figure is a planning estimate for the whole milestone, not a commitment or eight independently measured estimates. Re-estimate after inspecting each task and recording actual checks.
 
-A new request to continue starts the next unfinished task after the preceding review, currently **M2B.8 only**, unless the user explicitly identifies another already-unblocked task. M3 remains outside M2B. Do not enable ordinary dispatch of M2A jobs merely because an intermediate task compiles or passes unit tests. Use isolated synthetic fixtures for development; execution remains explicit, opt-in and fail-closed until its dependencies and safety checks work.
+M3 is the next gate and requires a separate continuation request. Do not enable ordinary dispatch of M2A jobs merely because an intermediate task compiles or passes unit tests. Use isolated synthetic fixtures for development; execution remains explicit, opt-in and fail-closed until its dependencies and safety checks work.
 
-Current checkpoint: M2B.6 merged; M2B.7 implemented on features/m2b.7-simulator-cancellation-readiness. Setup/tests are in [M2B_7.md](M2B_7.md). Merge requires explicit approval; .8 needs a new continuation. Evidence ACK remains separate from safe simulated release, and physical readiness is unknown.
+M2B.8 was merged locally from features/m2b.8-simulator-portal with user approval. Evidence ACK remains separate from safe simulated release. Physical readiness is unknown.
 
 ## M2B.1 - agent identity and protocol
 

@@ -1,1 +1,27 @@
-{% extends 'base.html' %}{% block content %}<h1>Queue an approved test</h1><div class="notice">Requests are queued durably. Explicitly configured synthetic CAN agents may execute file comparisons after current permissions are checked. Physical device execution and readiness are unavailable.</div><section class="card card-form"><p><a href="{% url 'input_upload' project.pk %}">Upload controlled input files</a> · <a href="{% url 'section' project.pk 'catalog' %}">View catalog</a></p><form method="post">{% csrf_token %}{{ form.as_p }}<button class="primary">Queue request</button></form></section>{% endblock %}
+{% extends 'base.html' %}
+{% block content %}
+<h1>{% if simulator_version %}Prepare a simulator run{% else %}Queue an approved test{% endif %}</h1>
+<p><a href="{% url 'input_upload' project.pk %}">Upload controlled input files</a> · <a href="{% url 'section' project.pk 'catalog' %}">View catalog</a></p>
+{% if simulator_version %}
+  <p><strong>{{ simulator_version.definition.name }} · Version {{ simulator_version.number }}</strong></p>
+  <div class="notice">The scheduler rechecks permissions, readiness and ownership before assigning this simulator job.</div>
+  {% if not simulator_enabled %}<p class="notice">Simulator dispatch is disabled in this workspace.</p>{% endif %}
+  <section class="card card-form" aria-label="Compatible stations">
+    <h2>Compatible configured stations</h2>
+    <ul>{% for station in stations %}<li>{{ station.device.name }} · {{ station.label }}</li>{% empty %}<li>No configured station matches this version and your device grants.</li>{% endfor %}</ul>
+  </section>
+{% else %}
+  <section class="card card-form">
+    <h2>Choose a simulator version</h2>
+    <ul>{% for version in versions %}<li><a href="{% url 'queue_simulator' project.pk version.pk %}">{{ version.definition.name }} · Version {{ version.number }}</a></li>{% empty %}<li>No approved executable versions are granted to you.</li>{% endfor %}</ul>
+  </section>
+{% endif %}
+<section class="card card-form">
+  <h2>{% if simulator_version %}Run inputs{% else %}General queue request{% endif %}</h2>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button class="primary" type="submit" {% if simulator_version and not simulator_enabled or simulator_version and not stations %}disabled{% endif %}>Queue request</button>
+  </form>
+</section>
+{% endblock %}

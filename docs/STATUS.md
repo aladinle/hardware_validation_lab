@@ -1,4 +1,24 @@
-# Current M2B.7 checkpoint - 2026-11-06 (America/Los_Angeles)
+# M2B.8 simulator portal review
+
+**2026-11-09.** The user authorized the M2B.7 merge and M2B.8 implementation. Committed M2B.7 as `420817b` and merged it into local `main` at `8b6d767`. The user subsequently approved the M2B.8 merge into local `main` from `features/m2b.8-simulator-portal`. The integration checks below are from the implementation review.
+
+| Check | Actual evidence |
+| --- | --- |
+| Django/PostgreSQL | `manage.py test lab -v 1 --noinput`, with `LAB_B2_REVIEW_WHEEL` set to the fresh 0.8.0 artifact. All 188 tests passed in 58.972 seconds with no skips. Includes compatibility tampering, queue replay, CSRF, scoped status/cancel and revocation. See private `.local/b8-pg-final.txt`. |
+| Schema and tooling | Fresh migrations applied in isolated review databases. `makemigrations --check --dry-run`, `migrate --check`, Django checks, both environment dependency checks, Ruff and JavaScript syntax checks passed. M2B.8 adds no migration. |
+| Installed native matrix | 21 isolated cases completed with real loopback HTTP, PostgreSQL and an installed Windows 0.8.0 agent. CAN substitution, missing, extra and leading insertion stored FAIL. Invalid hex and empty normalized payload stored ERROR. Inherited cases covered cancel, timeout, malformed output, crash, disconnect, detach, revocation, cleanup, replay, and the other simulated IO models. Private logs in `.local/b8-matrix.txt` and case proof JSON. |
+| Live browser | Signed in and queued two jobs through the approved version form. Native execution stored PASS and missing-byte FAIL. The open request updated automatically from Queued to Completed with the respective outcomes. An explicit safe release separated the first and second assignment epochs. The browser opened the authorized versioned JSON report. The desktop capture is `.local/b8-browser-fail.jpg`. A 390×844 browser override showed PASS at 375 px content width with no horizontal overflow. |
+| Download and cancellation | Browser download capture timed out. The authenticated Django artifact request returned attachment HTTP 200 with the stored digest, one missing byte at normalized offset 3 and zero overlap mismatches. The anonymous request returned 401. Queued cancellation and CSRF were checked in Django tests. Running cancellation was checked with a native worker in the matrix. |
+
+The previous wheel failed byte verification against the current checkout. Built a fresh 0.8.0 wheel with `python -m build --wheel --no-isolation --outdir .local/dist-b8-review`, installed it in a clean native virtual environment and used it for the isolated review. The package source is unchanged from the M2B.7 merge. The two incomplete preparation databases were archived before fresh setup. Review credentials were retired while retaining SQL evidence and journals.
+
+Changed Django routes/forms/views and job status/cancellation integration, portal/queue/job templates, responsive CSS and the polling script. Added the focused PostgreSQL portal tests and extended the guarded native matrix helpers. The test harness stops only the Windows review server process tree it launches.
+
+Desktop and phone-width checks were browser viewport checks. Physical phone testing, a full keyboard audit, physical execution, Docker, hosted CI and distributed recovery remain outside the measured evidence. The user can review [the five-minute walkthrough and exercises](M2B_8.md). The next action is to review the M3 task breakdown and authorize the first task.
+
+---
+
+# M2B.7 checkpoint - 2026-11-06 (America/Los_Angeles)
 
 ## Outcome and approval boundary
 

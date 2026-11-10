@@ -1,27 +1,25 @@
-{% extends 'base.html' %}{% block content %}
+{% extends 'base.html' %}
+{% load static %}
+{% block content %}
 <h1>Test request</h1>
-<div class="notice">Synthetic workload only. Physical device readiness is unknown. Reservations require explicit verified simulator release; uncertainty stays quarantined.</div>
+<div class="notice">Simulator jobs use approved files or traces. Physical readiness is unknown. Uncertain allocations stay quarantined.</div>
 <section class="card card-form">
-<p><strong>Status:</strong> {{ job.get_state_display }}</p>
-{% if cancellation %}<p><strong>Cancellation:</strong> Requested · Acknowledged: {{ cancellation.acknowledged|yesno:'Yes,No' }} · Termination confirmed: {{ cancellation.termination_confirmed|yesno:'Yes,No' }}</p>{% endif %}
-<p><strong>Test:</strong> {{ job.snapshot.test_name }}</p>
-<p><strong>Device:</strong> {{ job.snapshot.device_name }} · {{ job.snapshot.device_source }} · Offline / readiness unknown</p>
-<p><strong>Reference header bytes:</strong> {{ job.parameters.header_bytes }}</p>
-<p><strong>Queue deadline:</strong> {{ job.queue_deadline|date:'M j, Y H:i T' }}{% if job.queue_deadline < now %} · elapsed{% endif %}</p>
-<p><strong>Outcome:</strong> {% if result %}{{ result.runner.outcome }}{% else %}Not evaluated{% endif %}</p>
-<p><strong>Job ID:</strong> <code>{{ job.pk }}</code></p>
-<p><strong>Run ID:</strong> <code>{{ job.run.pk }}</code></p>
-<p><strong>Batch ID:</strong> <code>{{ job.batch_id }}</code></p>
-{% if result %}
-<h2>Stored execution result</h2>
-<p><strong>Execution ID:</strong> <code>{{ result.execution_id }}</code> · Epoch {{ result.epoch }}</p>
-<p>Evaluation: {{ result.runner.evaluation_status }} · Cleanup: {{ result.runner.cleanup_status }} · Evidence: {{ result.runner.evidence_status }}</p>
-<p>Backend received: {{ result.received_at }} · Local process termination confirmed: {{ result.runner.termination_confirmed|yesno:'Yes,No' }}</p>
-<p>Evidence receipt acknowledged. Reservations: {% if result.leases_released %}Released by administrator after simulator checks{% else %}Held{% endif %}; physical readiness has not been evaluated.</p>
-<p><a href="/api/v1/jobs/{{ job.pk }}/result">View versioned execution report (JSON)</a></p>
-<ul>{% for output in result.outputs %}<li><a href="/api/v1/outputs/{{ output.id }}">Download {{ output.name }}</a> · {{ output.size }} bytes · SHA-256 <code>{{ output.sha256 }}</code></li>{% endfor %}</ul>
-{% else %}<p>Backend evidence: pending. Local agent completion alone does not establish an uploaded result.</p>{% endif %}
-<p><a href="/api/v1/devices/{{ job.device_id }}/readiness">Read-only host/simulator readiness</a></p>
-<p class="muted">Unknown firmware, software revision and host sensors remain unknown. Host observations and simulated attachment are separate from physical readiness.</p>
-<a href="{% url 'section' project.pk 'runs' %}">Return to requests</a>
-</section>{% endblock %}
+  <p><strong>Test:</strong> {{ job.snapshot.test_name }}</p>
+  <p><strong>Device:</strong> {{ job.snapshot.device_name }} · {{ job.snapshot.device_source }}</p>
+  <p><strong>Reference header:</strong> {{ job.parameters.header_bytes }} bytes</p>
+  <p><strong>Job ID:</strong> <code>{{ job.pk }}</code></p>
+  <p><strong>Run ID:</strong> <code>{{ job.run.pk }}</code></p>
+  <p><strong>Batch ID:</strong> <code>{{ job.batch_id }}</code></p>
+  <div id="job-poll" data-status-url="{% url 'job_page' project.pk job.pk %}?status=1">
+    <p id="poll-feedback" role="status">Status shown as of page load.</p>
+    {% include 'job_status.html' %}
+    <form id="cancel-run" method="post" action="{% url 'cancel_job' project.pk job.pk %}" {% if not can_cancel %}hidden{% endif %}>
+      {% csrf_token %}
+      <button type="submit">Request cancellation</button>
+    </form>
+  </div>
+  <p><a href="{% url 'job_page' project.pk job.pk %}">Refresh status</a> · <a href="/api/v1/devices/{{ job.device_id }}/readiness">Host and simulator observations</a></p>
+  <a href="{% url 'section' project.pk 'runs' %}">Return to Test Runs</a>
+</section>
+<script src="{% static 'job-status.js' %}" defer></script>
+{% endblock %}

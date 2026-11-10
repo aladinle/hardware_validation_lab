@@ -7,10 +7,17 @@ import re
 import sys
 root=Path(__file__).resolve().parent.parent
 cases={'can','file','network','communication','cancel','timeout','malformed','worker_crash','cleanup_error','agent_crash','disconnect','lost_reply','upload_failure','detach','revocation'}
+can_fixtures = {'can_substitution': 'actual-mismatch.hex', 'can_missing': 'actual-missing.hex',
+                'can_extra': 'actual-extra.hex', 'can_insertion': 'actual-leading-insertion.hex',
+                'can_invalid': 'actual-invalid.hex', 'can_empty': 'actual-empty.hex'}
 database=os.environ.get('PGDATABASE','')
-b7_match=re.fullmatch(r'hardware_lab_b7_([a-z_]+)_review',database)
-if os.environ.get('LAB_DB')!='postgres' or not b7_match or b7_match[1] not in cases:raise SystemExit('Use only named isolated B7 matrix databases.')
-case=b7_match[1];prefix='b7-'+case
+review_scope = re.fullmatch(r'hardware_lab_(b[78])_([a-z_]+)_review', database)
+if not review_scope or os.environ.get('LAB_DB') != 'postgres':
+    raise SystemExit('Use only named isolated simulator review databases.')
+suite, case = review_scope.groups()
+if case not in cases and (suite != 'b8' or case not in {*can_fixtures, 'portal'}):
+    raise SystemExit('Unknown isolated simulator review case.')
+prefix = f'{suite}-{case}'
 sys.path.insert(0,str(root/'web'));os.environ.setdefault('DJANGO_SETTINGS_MODULE','config.settings')
 import django
 django.setup()
@@ -30,8 +37,9 @@ mode=sys.argv[1]
 if mode=='prepare':
     call_command('migrate',verbosity=0)
     if User.objects.exists():raise SystemExit('Review scope already exists; preserved without reset.')
-    user=User.objects.create_user(username=prefix+'@localhost.test',email=prefix+'@localhost.test');user.set_unusable_password();user.save(update_fields=['password'])
-    project=Project.objects.create(name='M2B.7 isolated '+case)
+    password = os.environ['LAB_B8_BROWSER_PASSWORD'] if case == 'portal' else None
+    user=User.objects.create_user(username=prefix+'@localhost.test',email=prefix+'@localhost.test',password=password)
+    project=Project.objects.create(name=f'{suite.upper()} isolated {case}')
     member=Membership.objects.create(user=user,project=project,role=Role.ADMIN)
     plugin={'file':'simulated_file_io','network':'simulated_network_trace','communication':'simulated_communication_trace'}.get(case,'can_payload_compare')
     capability='can_payload_files' if plugin=='can_payload_compare' else plugin
@@ -42,18 +50,28 @@ if mode=='prepare':
     version=publish(Actor(user.pk),project.pk,draft.pk,workload_wheel=sys.argv[2],plugin=plugin)
     approval(Actor(user.pk),project.pk,version.pk,True);version_grant(Actor(user.pk),project.pk,member.pk,version.pk,True)
     inputs={'expected':(root/'examples/can/expected-header.hex').read_bytes(),'actual':(root/'examples/can/actual-pass.hex').read_bytes()}
+    if case in can_fixtures:
+        inputs['actual'] = (root/'examples/can'/can_fixtures[case]).read_bytes()
+        if case == 'can_empty':
+            inputs['actual'] = b' \n'  # Nonempty upload with no normalized hex payload.
     if case=='file':inputs={'expected':b'simulated file transfer\n','actual':b'simulated file transfer\n'}
     if case=='network':inputs={'expected':b'{"sequences":[1,2],"max_latency_ms":10}','actual':b'{"packets":[{"sequence":1,"latency_ms":20}]}'}
     if case=='communication':inputs={'expected':b'{"messages":["aabb"]}','actual':b'{"frames":[{"payload":"aabb","checksum":17}]}'}
     artifacts={role:upload(Actor(user.pk),project.pk,role+'.txt',hashlib.sha256(raw).hexdigest(),raw)[0] for role,raw in inputs.items()}
+    if case == 'portal':
+        missing = (root/'examples/can/actual-missing.hex').read_bytes()
+        upload(Actor(user.pk), project.pk, 'missing-byte.hex', hashlib.sha256(missing).hexdigest(), missing)
     payload={'project_id':str(project.pk),'items':[{'version_id':str(version.pk),'device_id':str(device.pk),
         'expected_artifact_id':str(artifacts['expected'].pk),'actual_artifact_id':str(artifacts['actual'].pk),'parameters':{'header_bytes':header}}]}
-    batch,_=submit(Actor(user.pk),'initial',payload)
+    job_id = None
+    if case != 'portal':
+        batch, _ = submit(Actor(user.pk), 'initial', payload)
+        job_id = str(batch.jobs.get().pk)
     agent,ticket=create_agent(Actor(user.pk),project.pk,'Native '+case,[str(device.pk)])
     durable_write(root/f'.local/{prefix}-enrollment.json',json.dumps(ticket).encode())
     scenario=case if case in ('timeout','malformed','worker_crash','cleanup_error') else 'cooperative_wait' if case in ('cancel','detach','disconnect','agent_crash','revocation') else 'normal'
     durable_write(meta,json.dumps({'user':user.pk,'project':str(project.pk),'device':str(device.pk),'agent':str(agent.pk),
-        'version':str(version.pk),'job':str(batch.jobs.get().pk),'scenario':scenario,'payload':payload}).encode())
+        'version':str(version.pk),'job':job_id,'scenario':scenario,'payload':payload}).encode())
     print('Prepared new isolated '+case+' scope; no execution yet.')
 else:
     data=json.loads(meta.read_text())
@@ -106,6 +124,8 @@ else:
                 'sql_result_exists':ExecutionResult.objects.filter(attempt=attempt).exists(),'spawn_records':status['spawn_records']}))
         else:
             expected={'network':'FAIL','cancel':'CANCELLED','detach':'CANCELLED','revocation':'CANCELLED','timeout':'TIMEOUT','malformed':'ERROR','worker_crash':'ERROR','disconnect':'ERROR'}.get(case,'PASS')
+            if case in can_fixtures:
+                expected = 'ERROR' if case in ('can_invalid', 'can_empty') else 'FAIL'
             if case=='agent_crash':
                 assert status['state']=='UNCERTAIN' and not ExecutionResult.objects.filter(attempt=attempt).exists()
                 assert Job.objects.get(pk=data['job']).state=='quarantined'

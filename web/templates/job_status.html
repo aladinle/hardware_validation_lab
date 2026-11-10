@@ -1,0 +1,25 @@
+<div id="job-status" data-can-cancel="{{ can_cancel|yesno:'yes,no' }}" data-state="{{ job.state }}">
+  <p><strong>Status:</strong> {{ job.get_state_display }}{% if attempt.state == 'awaiting_evidence' and not result %} · Receiving evidence{% endif %}</p>
+  {% if cancellation %}
+    <p id="cancellation-progress"><strong>Cancellation:</strong> {% if cancellation.termination_confirmed %}Termination confirmed{% elif cancellation.acknowledged %}Acknowledged. Waiting for termination confirmation.{% else %}Requested. Waiting for acknowledgement.{% endif %}</p>
+  {% endif %}
+  {% if stale_contact %}<p class="notice">Simulator contact is stale. The allocation remains held.</p>{% endif %}
+  {% if job.dispatch_reason %}<p><strong>Dispatch status:</strong> <code>{{ job.dispatch_reason }}</code></p>{% endif %}
+  {% if job.state == 'queued' %}<p><strong>Queue deadline:</strong> {{ job.queue_deadline|date:'M j, Y H:i T' }}{% if job.queue_deadline < now %} · elapsed{% endif %}</p>{% endif %}
+  <p id="job-outcome"><strong>Outcome:</strong> {% if result %}{{ result.runner.outcome }}{% elif job.state == 'cancelled' %}CANCELLED · Not evaluated{% else %}Not evaluated{% endif %}</p>
+  {% if result %}
+    <h2>Stored execution result</h2>
+    <p><strong>Execution ID:</strong> <code>{{ result.execution_id }}</code> · Epoch {{ result.epoch }}</p>
+    <p>Evaluation: {{ result.runner.evaluation_status }} · Cleanup: {{ result.runner.cleanup_status }} · Evidence: {{ result.runner.evidence_status }}</p>
+    <p>Backend received: {{ result.received_at }} · Local process termination confirmed: {{ result.runner.termination_confirmed|yesno:'Yes,No' }}</p>
+    <p>Evidence receipt acknowledged. Reservations: {% if result.leases_released %}Released after simulator checks{% else %}Held{% endif %}.</p>
+    <p><a href="/api/v1/jobs/{{ job.pk }}/result">View versioned execution report (JSON)</a></p>
+    <ul class="artifact-list">
+      {% for output in result.outputs %}
+        <li><a href="/api/v1/outputs/{{ output.id }}">Download {{ output.name }}</a> · {{ output.size }} bytes<br>SHA-256 <code>{{ output.sha256 }}</code></li>
+      {% endfor %}
+    </ul>
+  {% elif job.state != 'cancelled' %}
+    <p>Backend evidence is pending.</p>
+  {% endif %}
+</div>
