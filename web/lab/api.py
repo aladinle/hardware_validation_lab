@@ -4,13 +4,14 @@ import json
 from uuid import UUID
 from django.core.exceptions import RequestDataTooBig, ValidationError
 from django.db import DatabaseError, transaction
+from django.db.models import Exists, OuterRef
 from django.http import Http404, HttpResponse, JsonResponse
 from django.middleware.csrf import CsrfViewMiddleware
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from contracts.v1 import ContractError, exact_keys, identifier
 from .access import records
-from .models import (Artifact, Batch, Device, Job, Membership, Role, ServicePrincipal, ServiceToken,
+from .models import (Artifact, Batch, Device, DeviceGrant, Job, JobRequiredDevice, Membership, Role, ServicePrincipal, ServiceToken,
                      TestApproval, TestDefinition, TestVersion)
 from .services import audit, digest
 from .submissions import (Actor, Rejected, account_access, approval, artifact_visible, edit_draft, locked_scope,
@@ -122,6 +123,13 @@ def visible_jobs(actor, user, project, role, member):
         if member is None:
             return query.none()
         query = query.filter(version__testgrant__membership=member, device__devicegrant__membership=member)
+        granted = DeviceGrant.objects.filter(membership=member)
+        if actor.principal_id:
+            granted = granted.filter(device_id__in=principal.devices.values("pk"))
+        missing = JobRequiredDevice.objects.filter(job_id=OuterRef("pk")).exclude(
+            device_id__in=granted.values("device_id"),
+        )
+        query = query.filter(~Exists(missing))
     return query.distinct()
 
 

@@ -54,6 +54,11 @@ class GrantForm(forms.Form):
 class QueueForm(forms.Form):
     version = forms.ModelChoiceField(queryset=None, label="Approved test version")
     device = forms.ModelChoiceField(queryset=None)
+    additional_devices = forms.ModelMultipleChoiceField(
+        queryset=None, required=False, widget=forms.CheckboxSelectMultiple,
+        label="Additional devices for a coordinated reservation",
+        help_text="Select up to 19 other devices configured on the same agent. The job waits until the whole set is available.",
+    )
     expected = forms.ModelChoiceField(queryset=None, label="Expected input")
     actual = forms.ModelChoiceField(queryset=None, label="Actual input")
     header_bytes = forms.IntegerField(min_value=0, max_value=4096, help_text="Must match the approved version's reference-header policy.")
@@ -81,13 +86,23 @@ class QueueForm(forms.Form):
             )
             compatible = [device.pk for device in configured if set(spec.capabilities) <= set(device.capabilities)]
             self.fields["device"].queryset = configured.filter(pk__in=compatible)
+            self.fields["additional_devices"].queryset = self.fields["device"].queryset
             self.fields["header_bytes"].disabled = True
             self.initial["header_bytes"] = header
+        else:
+            self.fields.pop("additional_devices")
         inputs = Artifact.objects.filter(project=project)
         if not user.is_superuser and (member is None or member.role != Role.ADMIN):
             inputs = inputs.filter(owner=user)
         for name in ["expected", "actual"]:
             self.fields[name].queryset = inputs.order_by("created_at")
+
+    def clean(self):
+        data = super().clean()
+        extra = data.get("additional_devices")
+        if extra and (len(extra) > 19 or data.get("device") in extra):
+            self.add_error("additional_devices", "Choose up to 19 devices besides the primary device.")
+        return data
 
 
 class InputForm(forms.Form):

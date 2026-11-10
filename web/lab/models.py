@@ -204,6 +204,15 @@ class Run(models.Model):
     # No outcome/attempt/execution is created in M2A. These are queued logical runs only.
 
 
+class JobRequiredDevice(models.Model):
+    """Immutable membership of a coordinated simulator reservation."""
+    job = models.ForeignKey(Job, on_delete=models.PROTECT, related_name="required_devices")
+    device = models.ForeignKey(Device, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["job", "device"], name="unique_job_required_device")]
+
+
 class Agent(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     project = models.ForeignKey(Project, on_delete=models.PROTECT)

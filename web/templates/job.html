@@ -6,6 +6,10 @@
 <section class="card card-form">
   <p><strong>Test:</strong> {{ job.snapshot.test_name }}</p>
   <p><strong>Device:</strong> {{ job.snapshot.device_name }} · {{ job.snapshot.device_source }}</p>
+  {% if job.snapshot.coordinated_devices %}
+    <p><strong>Coordinated simulator reservation</strong></p>
+    <ul>{% for device in job.snapshot.coordinated_devices %}<li>{{ device.name }}</li>{% endfor %}</ul>
+  {% endif %}
   <p><strong>Reference header:</strong> {{ job.parameters.header_bytes }} bytes</p>
   <p><strong>Job ID:</strong> <code>{{ job.pk }}</code></p>
   <p><strong>Run ID:</strong> <code>{{ job.run.pk }}</code></p>
