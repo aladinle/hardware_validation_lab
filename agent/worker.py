@@ -12,7 +12,7 @@ from contracts.v1 import exact_keys
 
 def main():
     request = strict_json(sys.stdin.buffer.raw.readline(65537))
-    exact_keys(request, {"schema_version", "manifest", "parameters", "probe", "limits"})
+    exact_keys(request, {"schema_version", "manifest", "parameters", "probe", "limits"},optional={'simulation'})
     if request["schema_version"] != 1:
         raise ValueError("Unsupported worker protocol.")
     if sys.platform.startswith('linux'):
@@ -79,6 +79,15 @@ def main():
             Path("fixture.tmp").write_bytes(b"owned cleanup diagnostic")
             os.chmod("fixture.tmp", 0o400)
     else:
+        if 'simulation' in request:
+            from contracts.simulation_v1 import simulation
+            scenario=simulation(request['simulation'])['scenario']
+            if scenario in ('timeout','cooperative_wait'):cancelled.wait(300)
+            if scenario=='worker_crash':os._exit(29)
+            if scenario=='malformed':
+                print('{"outcome":"PASS","outcome":"FAIL"}',flush=True)
+                return
+            if scenario=='cleanup_error':Path('simulator-owned.tmp').write_bytes(b'owned synthetic cleanup failure fixture')
         from workloads.registry import run
         from workloads.can_payload_compare import MAX_INPUT_BYTES
         inputs = {}

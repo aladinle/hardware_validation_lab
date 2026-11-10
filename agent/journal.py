@@ -291,7 +291,7 @@ class Journal:
             connection.execute("UPDATE executions SET state='ACKNOWLEDGED',ack_source='authenticated_backend' WHERE execution_id=?",(row['execution_id'],))
         return self.status(row['execution_id'])
 
-    def deliver(self, value, expected, actual, wheel, *, _checkpoint=None, _server=False):
+    def deliver(self, value, expected, actual, wheel, *, _checkpoint=None, _server=False, _cancel=None, _control_lost=None):
         checkpoint = _checkpoint if _checkpoint is not None else lambda stage, info: None
         packet = parse_delivery(value,source='server_simulated_assignment' if _server else 'local_journal_demo')
         if packet['agent_id'] != self.meta['agent_id'] or packet['project_id'] != self.meta['project_id']:
@@ -344,7 +344,14 @@ class Journal:
                     checkpoint('launched',{'execution_id':execution_id})
 
             result = run_can(packet['manifest'],staged/'expected.hex',staged/'actual.hex',staged/'plugin.whl',folder/'run',
-                             parameters=packet['parameters'],limits=Limits(**packet['limits']),_observer=observe)
+                             parameters=packet['parameters'],limits=Limits(**packet['limits']),_observer=observe,
+                             cancel=_cancel,simulation=packet.get('simulation'))
+            if _control_lost is not None and _control_lost.is_set():
+                result.update(outcome='ERROR',evaluation_status='NOT_EVALUATED',reason='CONTROL_CONTACT_LOST',quarantine_required=True)
+                # Keep the original plugin report, if any, but do not claim it as
+                # the infrastructure outcome when stop/control was uncertain.
+                result['report_collected']=False
+                (folder/'run/run.json').write_text(canonical(result)+'\n',encoding='utf-8')
             if result['termination_confirmed'] is not True:
                 raise JournalError('Runner termination remains uncertain.')
             files, _ = self.inventory(execution_id,flush=True)

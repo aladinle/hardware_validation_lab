@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import sys
 import time
+import threading
 from contracts.agents_v1 import schema
 from contracts.dispatch_v1 import poll_reply
 from contracts.journal_v1 import canonical
@@ -37,12 +38,23 @@ def poll_once(state_file,journal_root,wheel):
     package=verify_wheel(wheel)
     transport=Transport(origin)
     route=f"/api/v1/agents/{credential['agent_id']}"
+    from .readiness import observe
+    def send_readiness():
+        observed=observe(journal,package)
+        reply=transport.post(route+'/readiness',observed,credential['token'])
+        schema(reply,{'agent_id','journal_id','recorded','hardware_ready'})
+        if (reply['agent_id'],reply['journal_id'],reply['recorded'],reply['hardware_ready'])!=(credential['agent_id'],observed['journal_id'],True,False):
+            raise AgentError('Readiness receiver reply mismatch.')
+        return observed
+    observed=send_readiness()
     response=transport.post(route+'/poll',{'schema_version':1,'package_sha256':package,'device_ids':credential['device_ids'],
                                           'platform':'Windows' if os.name=='nt' else 'Linux' if sys.platform.startswith('linux') else 'Other'},credential['token'])
     packet,claim=poll_reply(response,credential,package)
     bind(journal,origin)
     if packet is None:
         return {'assignment_received':False,'hardware_ready':False,'source':'simulated'}
+    if packet.get('simulation',{}).get('journal_id')!=observed['journal_id']:
+        raise JournalError('Assignment is bound to another journal; do not replace the authoritative ledger.')
     identity={'schema_version':1,'execution_id':packet['execution_id'],'epoch':packet['epoch'],'claim_token':claim}
     accepted=transport.post(route+'/claim',identity,credential['token'])
     schema(accepted,{'execution_id','epoch','state'})
@@ -76,7 +88,30 @@ def poll_once(state_file,journal_root,wheel):
         if (reply['execution_id'],reply['epoch'],reply['sequence'],reply['recorded'])!=(packet['execution_id'],packet['epoch'],sequence,True):
             raise AgentError('Event reply identity conflict.')
     send_event(1,'execution_accepted')
-    result=journal.deliver(packet,incoming/'expected.hex',incoming/'actual.hex',wheel,_server=True)
+    cancel=threading.Event();control_lost=threading.Event();monitor_done=threading.Event()
+    def check_control():
+        reply=transport.post(route+'/control',{**identity,'acknowledge':False},credential['token'])
+        schema(reply,{'execution_id','epoch','cancel_requested','acknowledged','termination_confirmed','hardware_ready'})
+        if (reply['execution_id'],reply['epoch'])!=(packet['execution_id'],packet['epoch']) or type(reply['cancel_requested']) is not bool:
+            raise AgentError('Control reply identity mismatch.')
+        if reply['cancel_requested']:
+            cancel.set()
+            ack=transport.post(route+'/control',{**identity,'acknowledge':True},credential['token'])
+            schema(ack,{'execution_id','epoch','cancel_requested','acknowledged','termination_confirmed','hardware_ready'})
+            if (ack['execution_id'],ack['epoch'],ack['acknowledged'])!=(packet['execution_id'],packet['epoch'],True):
+                raise AgentError('Cancellation acknowledgement conflict.')
+    check_control()
+    def monitor():
+        while not monitor_done.wait(.2):
+            try:check_control()
+            except (AgentError,ContractError,OSError,ValueError):
+                control_lost.set();cancel.set();return
+    thread=threading.Thread(target=monitor,daemon=True);thread.start()
+    try:
+        result=journal.deliver(packet,incoming/'expected.hex',incoming/'actual.hex',wheel,_server=True,
+                               _cancel=cancel,_control_lost=control_lost)
+    finally:
+        monitor_done.set();thread.join(timeout=12)
     receipt_recorded=False
     evidence_acknowledged=False
     if result['state'] in ('COMPLETE','ACKNOWLEDGED'):
@@ -98,6 +133,7 @@ def poll_once(state_file,journal_root,wheel):
         if reply.get('execution_id')!=packet['execution_id']:raise AgentError('Result reply identity conflict.')
         result={**result,**journal.acknowledge_server(reply,origin)}
         evidence_acknowledged=True
+    send_readiness()
     # All spool files and incoming inputs remain retained after ACK.
     return {'assignment_received':True,'execution_id':packet['execution_id'],'epoch':packet['epoch'],'journal_state':result['state'],
             'newly_accepted':result['newly_accepted'],'local_outcome':result['result']['outcome'] if result['result'] else None,
@@ -121,6 +157,7 @@ def main(argv=None):
         for index in range(args.count):
             result=poll_once(args.state_file,args.journal_root,args.wheel)
             print(canonical(result),flush=True)
+            if result.get('journal_state')=='UNCERTAIN':return 2
             if index+1<args.count:time.sleep(args.interval)
         return 0
     except (AgentError,JournalError,ContractError,OSError,ValueError) as exc:

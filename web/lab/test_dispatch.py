@@ -12,6 +12,7 @@ from unittest.mock import patch
 from unittest.mock import Mock
 from email.message import Message
 from io import BytesIO, StringIO
+from uuid import uuid4
 
 from django.core.management import call_command
 from django.db import DatabaseError, close_old_connections, connection, connections, transaction
@@ -45,6 +46,12 @@ class DispatchFixture(Fixture):
         cls.agent,ticket=create_agent(Actor(cls.admin.pk),cls.project.pk,'Synthetic receiver',[str(cls.device.pk)])
         cls.credential=enroll(cls.agent.pk,ticket['token'],{'schema_version':1,'agent_version':'0.2.0','platform':'Windows','device_ids':ticket['device_ids']})
         configure(Actor(cls.admin.pk),cls.project.pk,cls.agent.pk,cls.device.pk,cls.version.pk,cls.wheel,'shared-station')
+        from .models import SimulatorState
+        SimulatorState.objects.filter(device=cls.device).update(attached=True)
+        cls.agent.journal_id=uuid4();cls.agent.readiness_at=timezone.now()
+        cls.agent.readiness={'idle_safe':True,'dependencies_ready':True,'free_bytes':128*1024*1024,
+            'package_sha256':cls.version.manifest['plugin_package_sha256'],'journal_id':str(cls.agent.journal_id)}
+        cls.agent.save(update_fields=['journal_id','readiness','readiness_at'])
         cls.poll_payload={'schema_version':1,'package_sha256':cls.version.manifest['plugin_package_sha256'],'device_ids':ticket['device_ids'],'platform':'Windows'}
 
     def api(self,action,payload,token=None):
@@ -56,6 +63,8 @@ class DispatchFixture(Fixture):
         return batch.jobs.get()
 
     def ready(self):
+        self.agent.refresh_from_db()
+        self.agent.readiness_at=timezone.now();self.agent.save(update_fields=['readiness_at'])
         response=self.api('poll',self.poll_payload)
         self.assertEqual(response.status_code,200,response.content)
         return response.json()
@@ -223,6 +232,11 @@ class DispatchTests(DispatchFixture,TestCase):
         agent,ticket=create_agent(Actor(self.admin.pk),self.project.pk,'Second receiver',[str(device.pk)])
         cred=enroll(agent.pk,ticket['token'],{'schema_version':1,'agent_version':'0.2.0','platform':'Windows','device_ids':ticket['device_ids']})
         configure(Actor(self.admin.pk),self.project.pk,agent.pk,device.pk,self.version.pk,self.wheel,'shared-station')
+        from .models import SimulatorState
+        SimulatorState.objects.filter(device=device).update(attached=True)
+        agent.journal_id=uuid4();agent.readiness_at=timezone.now();agent.readiness={'idle_safe':True,'dependencies_ready':True,'free_bytes':128*1024*1024,
+            'package_sha256':self.version.manifest['plugin_package_sha256'],'journal_id':str(agent.journal_id)}
+        agent.save(update_fields=['journal_id','readiness_at','readiness'])
         payload=deepcopy(self.payload);payload['items'][0]['device_id']=str(device.pk)
         submit(Actor(self.operator.pk),'second-station-user',payload)
         with transaction.atomic():poll(agent.pk,cred['token'],{**self.poll_payload,'device_ids':cred['device_ids']})

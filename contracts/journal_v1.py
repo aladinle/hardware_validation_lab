@@ -26,10 +26,14 @@ def sha(value):
 
 def parse_delivery(value, *, source='local_journal_demo'):
     schema(value, {'source', 'agent_id', 'project_id', 'execution_id', 'job_id', 'device_ids', 'epoch',
-                   'deadline', 'manifest', 'parameters', 'inputs', 'limits'})
+                   'deadline', 'manifest', 'parameters', 'inputs', 'limits'}, optional={'simulation'})
     if source not in {'local_journal_demo','server_simulated_assignment'} or value['source'] != source:
         raise ContractError('Only explicit local demonstration deliveries are enabled.')
     result = dict(value)
+    if 'simulation' in value:
+        from .simulation_v1 import simulation
+        if source!='server_simulated_assignment':raise ContractError('Simulation profiles require server assignment.')
+        result['simulation']=simulation(value['simulation'])
     for key in ('agent_id','project_id','execution_id','job_id'):
         result[key] = identifier(value[key])
     result['device_ids'] = list(ids(value['device_ids']))

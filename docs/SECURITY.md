@@ -1,5 +1,9 @@
 # Security model and release boundary
 
+## M2B.7 cancellation and release authority
+
+Human cancellation requires current permitted ownership/role and CSRF or scoped service authentication. Agent control is bound to exact assigned receiver/claim/epoch and held fences. Stop acknowledgements cannot assert termination; only validated evidence confirms it. Revoked execution authority may receive stop-only control and upload already-held stopped evidence, never new input or execution authority. Readiness observations redact private journal/completion references for device readers. Simulator release requires current human manager, immutable stopped result and fresh matching authoritative journal/package ACK with all four nonquarantined fences; duplicates are idempotent. Detach/timeout/unknown state never force-clears quarantine, and no physical source can use this release path. See [M2B_7.md](M2B_7.md) and [STATUS.md](STATUS.md).
+
 ## M2B.6 evidence and read authority
 
 Every upload/result/event binds current agent key, receiver, Attempt/epoch/claim, requester/service scope and resource fence. Fixed names, size/total caps, strict JSON/UTF-8/checksums and immutable SQL rows reject traversal/conflicting overwrite. Outcome commit requires all sealed outputs and validates CAN evidence against accepted raw inputs. Downloads recheck current job/member/grant/service scope, verify bytes and force private attachments; copied URLs grant no authority. An identical finalized replay can recover a lost ACK after deadline without any new mutation/release; unfinished expired work remains blocked. ACK is neither physical readiness nor lease release. No user live credentials or quarantine are reset. See [M2B_6.md](M2B_6.md) and [STATUS.md](STATUS.md).

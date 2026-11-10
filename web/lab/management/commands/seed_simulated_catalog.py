@@ -13,6 +13,7 @@ class Command(BaseCommand):
         parser.add_argument("project_id")
         parser.add_argument("administrator_email")
         parser.add_argument("--confirm-simulated", action="store_true", required=True)
+        parser.add_argument('--extended',action='store_true',help='Add separate offline synthetic IO/trace inventory.')
 
     @transaction.atomic
     def handle(self, project_id, administrator_email, **options):
@@ -32,4 +33,12 @@ class Command(BaseCommand):
         TestGrant.objects.get_or_create(membership=member, test=definition, version=version)
         DeviceGrant.objects.get_or_create(membership=member, device=device)
         audit(user, member.project, "catalog.simulated_seed", device.pk)
+        if options['extended']:
+            from contracts.plugins import SIMULATORS
+            for plugin in SIMULATORS:
+                station,_=Device.objects.get_or_create(project=member.project,name=plugin+' (offline)',
+                    defaults={'source':'simulated','capabilities':[plugin]})
+                if station.source!='simulated' or station.capabilities!=[plugin]:raise CommandError('Conflicting synthetic inventory preserved.')
+                DeviceGrant.objects.get_or_create(membership=member,device=station)
+                audit(user,member.project,'catalog.simulator_extended_seed',station.pk)
         self.stdout.write(f"Simulated metadata only; offline, no execution. Device {device.pk}; version {version.pk}.")

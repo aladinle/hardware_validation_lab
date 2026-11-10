@@ -44,7 +44,7 @@ def configure(actor,project_id,agent_id,device_id,version_id,wheel,shared_key):
     version=TestVersion.objects.filter(pk=version_id,definition__project=project).first()
     if agent is None or device is None or version is None or not AgentDevice.objects.filter(agent=agent,device=device,active=True).exists():
         raise Rejected('SCOPE_UNAVAILABLE','Use an enrolled agent and its enabled simulated inventory.',403)
-    if Attempt.objects.filter(agent=agent).exists() or Lease.objects.filter(resource__project=project,released_at=None,resource__kind='device',resource__key=str(device.pk)).exists():
+    if Attempt.objects.filter(agent=agent,leases__released_at=None).exists() or Lease.objects.filter(resource__project=project,released_at=None,resource__kind='device',resource__key=str(device.pk)).exists():
         raise Rejected('ALLOCATION_HELD','Existing allocation requires reconciliation, not reconfiguration.',409)
     spec,_=validate_manifest(version.manifest,executable=True)
     from workloads.registry import verify_wheel
@@ -59,11 +59,14 @@ def configure(actor,project_id,agent_id,device_id,version_id,wheel,shared_key):
     if shared.quarantined:
         raise Rejected('RESOURCE_QUARANTINED','Shared resource is unavailable.',409)
     policy,_=DispatchPolicy.objects.update_or_create(device=device,defaults={'agent':agent,'version':version,'enabled':True})
+    from .models import SimulatorState
+    SimulatorState.objects.get_or_create(device=device)
     policy.shared_resources.set([shared])
     agent.execution_enabled=True
     agent.execution_package_sha256=package
     agent.execution_contact_at=None
-    agent.save(update_fields=['execution_enabled','execution_package_sha256','execution_contact_at'])
+    agent.readiness_at=None
+    agent.save(update_fields=['execution_enabled','execution_package_sha256','execution_contact_at','readiness_at'])
     audit(user,project,'dispatch.simulator_configured',device.pk)
     return policy
 
@@ -106,11 +109,13 @@ def agent_ready(agent,*,fresh=True):
         raise Rejected('AGENT_CONTACT_STALE','No recent authenticated execution poll.',409)
 
 
-def receiver(agent_id,raw):
+def receiver(agent_id,raw,*,execution_id=None):
     # Existing assignments follow requester-user -> project -> agent -> attempt,
     # matching submission/security/scheduler locks. Invalid keys lock no user.
     if AgentCredential.objects.filter(agent_id=agent_id,digest=digest(raw),revoked_at=None,expires_at__gt=timezone.now()).exists():
-        requester=Attempt.objects.filter(agent_id=agent_id).values_list('job__batch__requester_id',flat=True).first()
+        attempts=Attempt.objects.filter(agent_id=agent_id)
+        attempts=attempts.filter(pk=identifier(execution_id)) if execution_id is not None else attempts.filter(leases__released_at=None)
+        requester=attempts.values_list('job__batch__requester_id',flat=True).first()
         if requester is not None:User.objects.select_for_update().get(pk=requester)
     return authenticate_agent(agent_id,raw)
 
@@ -149,6 +154,8 @@ def schedule_once():
                 raise Rejected('AGENT_SCOPE_REVOKED','Current agent/device binding required.',403)
             if agent.execution_package_sha256!=job.version.manifest['plugin_package_sha256']:
                 raise Rejected('PACKAGE_MISMATCH','Installed package differs from approved version.',409)
+            from .simulation import require_ready
+            simulator=require_ready(agent,job.device)
             shared=list(policy.shared_resources.all())
             if not shared or any(r.project_id!=project.pk or r.kind!='shared' for r in shared):
                 raise Rejected('SHARED_SCOPE_INVALID','Explicit same-project shared resources required.',409)
@@ -161,7 +168,9 @@ def schedule_once():
             assignment=parse_delivery({'schema_version':1,'source':'server_simulated_assignment','agent_id':str(agent.pk),
                 'project_id':str(project.pk),'execution_id':str(__import__('uuid').uuid4()),'job_id':str(job.pk),
                 'device_ids':[str(job.device_id)],'epoch':epoch,'deadline':deadline.isoformat(),'manifest':job.version.manifest,
-                'parameters':job.parameters,'limits':asdict(Limits(cpu_percent=100 if agent.execution_platform=='Linux' else 50)),
+                'simulation':{'scenario':simulator.scenario,'journal_id':str(agent.journal_id)},
+                'parameters':job.parameters,'limits':asdict(Limits(cpu_percent=100 if agent.execution_platform=='Linux' else 50,
+                    wall_seconds=1 if simulator.scenario=='timeout' else 30 if simulator.scenario=='cooperative_wait' else 10)),
                 'inputs':[{'role':role,'artifact_id':str(artifact.pk),'size':artifact.size,'sha256':artifact.sha256}
                           for role,artifact in (('expected',job.expected),('actual',job.actual))]},source='server_simulated_assignment')
             attempt=Attempt(id=assignment['execution_id'],job=job,agent=agent,epoch=epoch,state='reserved',assignment=assignment,deadline=deadline)
@@ -179,19 +188,21 @@ def schedule_once():
     return None
 
 
-def guard(agent,execution_id,epoch,claim,*,allow_finalized=False):
+def guard(agent,execution_id,epoch,claim,*,allow_finalized=False,for_evidence=False):
     attempt=Attempt.objects.select_for_update().filter(pk=identifier(execution_id),agent=agent).first()
     if attempt is None or type(epoch) is not int or epoch!=attempt.epoch or not isinstance(claim,str) or not hmac.compare_digest(digest(claim),attempt.claim_digest):
         raise Rejected('STALE_CLAIM','Assignment identity/epoch/token mismatch.',409)
     finalized=allow_finalized and hasattr(attempt,'execution_result')
-    if not finalized and (attempt.state=='quarantined' or attempt.deadline<=timezone.now()):
+    from .models import Cancellation
+    stopping=for_evidence and Cancellation.objects.filter(job=attempt.job,acknowledged_at__isnull=False).exists()
+    if not (finalized or stopping) and (attempt.state=='quarantined' or attempt.deadline<=timezone.now()):
         raise Rejected('ALLOCATION_UNAVAILABLE','Allocation expired or quarantined; ownership remains held.',409)
-    authority(attempt.job)
+    if not stopping:authority(attempt.job)
     agent_ready(agent,fresh=False)
     if agent.execution_package_sha256!=attempt.assignment['manifest']['plugin_package_sha256']:
         raise Rejected('PACKAGE_MISMATCH','Package changed; allocation remains held.',409)
     leases=list(attempt.leases.filter(released_at=None).select_related('resource'))
-    if len(leases)<4 or any(l.epoch!=epoch or l.resource.fencing_epoch!=epoch or (not finalized and (l.resource.quarantined or l.expires_at<=timezone.now())) for l in leases):
+    if len(leases)<4 or any(l.epoch!=epoch or l.resource.fencing_epoch!=epoch or (not (finalized or stopping) and (l.resource.quarantined or l.expires_at<=timezone.now())) for l in leases):
         raise Rejected('STALE_FENCE','Resource fencing mismatch; ownership remains held.',409)
     if not AgentDevice.objects.filter(agent=agent,device=attempt.job.device,active=True).exists():
         raise Rejected('AGENT_SCOPE_REVOKED','Agent device binding changed.',403)
@@ -208,7 +219,7 @@ def poll(agent_id,raw,payload):
     agent.execution_contact_at=timezone.now();agent.execution_platform=payload['platform']
     agent.last_contact_at=agent.execution_contact_at
     agent.save(update_fields=['execution_contact_at','execution_platform','last_contact_at'])
-    attempt=Attempt.objects.filter(agent=agent).first()
+    attempt=Attempt.objects.filter(agent=agent,leases__released_at=None).distinct().first()
     if attempt is None:
         return {'schema_version':1,'assignment':None,'claim_token':None,'hardware_ready':False}
     claim=token_for(attempt)
@@ -218,7 +229,7 @@ def poll(agent_id,raw,payload):
 
 def claim(agent_id,raw,payload):
     enabled();schema(payload,{'execution_id','epoch','claim_token'})
-    agent,_=receiver(agent_id,raw)
+    agent,_=receiver(agent_id,raw,execution_id=payload['execution_id'])
     attempt=guard(agent,payload['execution_id'],payload['epoch'],payload['claim_token'],allow_finalized=True)
     if attempt.state=='reserved':
         attempt.state='running';attempt.save(update_fields=['state'])
@@ -229,7 +240,7 @@ def claim(agent_id,raw,payload):
 
 def input_bytes(agent_id,raw,payload):
     enabled();schema(payload,{'execution_id','epoch','claim_token','role'})
-    agent,_=receiver(agent_id,raw)
+    agent,_=receiver(agent_id,raw,execution_id=payload['execution_id'])
     attempt=guard(agent,payload['execution_id'],payload['epoch'],payload['claim_token'])
     if payload['role'] not in ('expected','actual'):
         raise ContractError('Unknown input role.')
@@ -241,15 +252,17 @@ def input_bytes(agent_id,raw,payload):
 
 def receipt(agent_id,raw,payload):
     enabled();schema(payload,{'execution_id','epoch','claim_token','completion_sha256'})
-    agent,_=receiver(agent_id,raw)
-    attempt=guard(agent,payload['execution_id'],payload['epoch'],payload['claim_token'],allow_finalized=True)
+    agent,_=receiver(agent_id,raw,execution_id=payload['execution_id'])
+    attempt=guard(agent,payload['execution_id'],payload['epoch'],payload['claim_token'],allow_finalized=True,for_evidence=True)
     value=sha(payload['completion_sha256'])
     if hasattr(attempt,'execution_result'):
         if attempt.receipt_sha256!=value:raise Rejected('RECEIPT_CONFLICT','Receipt conflicts with stored result.',409)
         return {'schema_version':1,'execution_id':str(attempt.pk),'epoch':attempt.epoch,'state':'awaiting_evidence','evidence_acknowledged':False,'leases_released':False}
-    if attempt.state not in ('running','awaiting_evidence') or (attempt.receipt_sha256 and attempt.receipt_sha256!=value):
+    if attempt.state not in ('running','awaiting_evidence','quarantined') or (attempt.receipt_sha256 and attempt.receipt_sha256!=value):
         raise Rejected('RECEIPT_CONFLICT','Receipt conflicts with current claim.',409)
     if not attempt.receipt_sha256:
-        attempt.receipt_sha256=value;attempt.state='awaiting_evidence';attempt.save(update_fields=['receipt_sha256','state'])
+        attempt.receipt_sha256=value
+        if attempt.state!='quarantined':attempt.state='awaiting_evidence'
+        attempt.save(update_fields=['receipt_sha256','state'])
         audit(None,agent.project,'attempt.local_receipt_recorded',attempt.pk)
-    return {'schema_version':1,'execution_id':str(attempt.pk),'epoch':attempt.epoch,'state':attempt.state,'evidence_acknowledged':False,'leases_released':False}
+    return {'schema_version':1,'execution_id':str(attempt.pk),'epoch':attempt.epoch,'state':'awaiting_evidence','evidence_acknowledged':False,'leases_released':False}
