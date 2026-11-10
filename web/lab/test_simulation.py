@@ -158,6 +158,41 @@ class ReleaseTests(DispatchFixture,TestCase):
         self.assertEqual(self.api('result',{**self.identity,'completion':self.seal,'completion_sha256':self.value}).status_code,409)
         self.assertEqual(ExecutionResult.objects.get().outcome,'PASS')
 
+    def test_sealed_completion_recovers_after_expired_lease_without_restarting(self):
+        from .dispatch import schedule_once
+        self.setup_result()
+        self.assertEqual(self.event(1).status_code, 200)
+        Lease.objects.filter(attempt=self.attempt).update(expires_at=timezone.now() - timedelta(seconds=1))
+        self.assertIsNone(schedule_once())
+        self.assertEqual(self.api('poll', self.poll_payload).status_code, 409)
+        self.assertEqual(self.api('claim', self.identity).status_code, 409)
+        with self.assertRaises(Rejected):
+            release(Actor(self.admin.pk), self.job.pk)
+        self.agent.refresh_from_db()
+        observed = {
+            **self.agent.readiness, 'schema_version': 1, 'platform': 'Windows', 'python_version': '3.11.4',
+            'completed_execution_id': str(self.attempt.pk), 'completion_sha256': self.value, 'acknowledged': False,
+        }
+        self.assertEqual(self.api('readiness', observed).status_code, 200)
+        self.assertEqual(self.api('poll', self.poll_payload).json()['assignment'], self.attempt.assignment)
+        self.assertEqual(self.api('claim', self.identity).json()['state'], 'quarantined')
+        self.assertEqual(self.api('input', {**self.identity, 'role': 'actual'}).status_code, 409)
+        self.assertEqual(self.api('control', {**self.identity, 'acknowledge': True}).status_code, 200)
+        self.assertEqual(self.api('receipt', {**self.identity, 'completion_sha256': '0' * 64}).status_code, 409)
+        self.stage()
+        self.assertEqual(self.finalize().status_code, 200)
+        self.job.refresh_from_db()
+        self.assertEqual(self.job.dispatch_reason, 'LEASE_EXPIRED')
+        self.assertEqual(self.attempt.leases.filter(released_at=None).count(), 4)
+        with self.assertRaises(Rejected):
+            release(Actor(self.admin.pk), self.job.pk)
+        self.assertEqual(self.api('readiness', {**observed, 'acknowledged': True}).status_code, 200)
+        self.assertTrue(release(Actor(self.admin.pk), self.job.pk)['released'])
+        self.assertEqual(Attempt.objects.count(), 1)
+        self.assertEqual(ExecutionResult.objects.get().outcome, 'PASS')
+        self.assertFalse(self.attempt.leases.filter(released_at=None).exists())
+        self.assertEqual(self.finalize().status_code, 409)
+
     def test_after_release_new_job_gets_new_id_and_epoch(self):
         self.setup_result();self.stage();self.finalize();self.ready_to_release();release(Actor(self.admin.pk),self.job.pk)
         second=self.queue_job('second-after-safe-release');self.ready()

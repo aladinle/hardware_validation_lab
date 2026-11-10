@@ -4,7 +4,10 @@ from copy import deepcopy
 from datetime import timedelta
 import hashlib
 import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 from threading import Barrier
 from unittest import skipUnless
@@ -26,7 +29,7 @@ from contracts.journal_v1 import parse_delivery
 from contracts.v1 import ContractError
 from .agent_services import create_agent, enroll, manage_agent
 from .dispatch import claim, configure, guard, input_bytes, poll, receipt, schedule_once, token_for
-from .models import (Agent, AgentCredential, Attempt, DeviceGrant, DispatchPolicy, Job, Lease, Resource,
+from .models import (Agent, AgentCredential, Attempt, Device, DeviceGrant, DispatchPolicy, Job, Lease, Resource, SimulatorState,
                      ServicePrincipal, ServiceToken, TestApproval, TestGrant)
 from .submissions import Actor, Rejected, approval, publish, submit, version_grant
 from .test_m2a import Fixture
@@ -172,7 +175,20 @@ class DispatchTests(DispatchFixture,TestCase):
             self.assertEqual(self.api('claim',identity).status_code,409)
         attempt.refresh_from_db();self.assertEqual(attempt.state,'quarantined')
         self.assertEqual(Lease.objects.filter(released_at=None).count(),4)
-        self.assertEqual(Resource.objects.filter(quarantined=True).count(),4)
+        self.assertEqual(Job.objects.get(pk=attempt.job_id).dispatch_reason, 'LEASE_EXPIRED')
+
+    def test_idle_heartbeat_does_not_extend_execution_contact(self):
+        job, attempt, identity = self.allocate()
+        self.assertEqual(self.api('claim', identity).status_code, 200)
+        Agent.objects.filter(pk=self.agent.pk).update(
+            execution_contact_at=timezone.now() - timedelta(seconds=31),
+            last_contact_at=timezone.now(),
+        )
+        self.assertIsNone(schedule_once())
+        job.refresh_from_db()
+        self.assertEqual((job.state, job.dispatch_reason), ('quarantined', 'AGENT_CONTACT_STALE'))
+        self.assertEqual(self.api('poll', self.poll_payload).status_code, 409)
+        self.assertEqual(attempt.leases.filter(released_at=None).count(), 4)
 
     def test_auth_principal_separation_and_revocation_after_assignment(self):
         _,attempt,identity=self.allocate()
@@ -194,6 +210,17 @@ class DispatchTests(DispatchFixture,TestCase):
         _,attempt,_=self.allocate()
         with self.assertRaises(DatabaseError),transaction.atomic():
             Attempt.objects.filter(pk=attempt.pk).update(assignment={'changed':True})
+
+    def test_lease_identity_and_release_are_immutable(self):
+        _, attempt, _ = self.allocate()
+        leases = Lease.objects.filter(attempt=attempt)
+        with self.assertRaises(DatabaseError), transaction.atomic():
+            leases.update(epoch=attempt.epoch + 1)
+        with self.assertRaises(DatabaseError), transaction.atomic():
+            leases.delete()
+        leases.update(released_at=timezone.now())
+        with self.assertRaises(DatabaseError), transaction.atomic():
+            leases.update(released_at=None)
 
     def test_backend_packet_cannot_enter_local_demo_or_change_origin(self):
         _,attempt,_=self.allocate()
@@ -269,6 +296,91 @@ class AllocationConcurrencyTests(DispatchFixture,TransactionTestCase):
         self.assertEqual(sum(item is not None for item in results),1)
         self.assertEqual(Attempt.objects.count(),1)
         self.assertEqual(Lease.objects.filter(released_at=None).count(),4)
+
+    def station_job(self, key, shared_key):
+        device = Device.objects.create(project=self.project, name=key, source='simulated', capabilities=['can_payload_files'])
+        DeviceGrant.objects.create(membership=self.member, device=device)
+        agent, ticket = create_agent(Actor(self.admin.pk), self.project.pk, key, [str(device.pk)])
+        credential = enroll(agent.pk, ticket['token'], {
+            'schema_version': 1, 'agent_version': '0.2.0', 'platform': 'Windows', 'device_ids': ticket['device_ids'],
+        })
+        configure(Actor(self.admin.pk), self.project.pk, agent.pk, device.pk, self.version.pk, self.wheel, shared_key)
+        journal_id = uuid4()
+        Agent.objects.filter(pk=agent.pk).update(journal_id=journal_id, readiness_at=timezone.now(), readiness={
+            'idle_safe': True, 'dependencies_ready': True, 'free_bytes': 128 * 1024 * 1024,
+            'package_sha256': self.poll_payload['package_sha256'], 'journal_id': str(journal_id),
+        })
+        SimulatorState.objects.filter(device=device).update(attached=True)
+        with transaction.atomic():
+            poll(agent.pk, credential['token'], {**self.poll_payload, 'device_ids': credential['device_ids']})
+        payload = deepcopy(self.payload)
+        payload['items'][0]['device_id'] = str(device.pk)
+        return submit(Actor(self.operator.pk), key, payload)[0].jobs.get()
+
+    def scheduler_processes(self, capacity):
+        env = {**os.environ, 'PGDATABASE': connection.settings_dict['NAME'], 'LAB_SIMULATOR_DISPATCH': '1',
+               'LAB_SIMULATOR_WORKER_SLOTS': str(capacity), 'DJANGO_SETTINGS_MODULE': 'config.settings'}
+        source = """
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path('web').resolve()))
+import django
+django.setup()
+from django.conf import settings
+from django.core.management import call_command
+settings.ARTIFACT_ROOT = Path(sys.argv[1])
+call_command('scheduler', '--confirm-simulated', '--iterations', '1')
+"""
+        def run():
+            return subprocess.run([sys.executable, '-c', source, str(Path(self.storage.name) / 'inputs')],
+                                  cwd=Path(__file__).resolve().parents[2], env=env, text=True,
+                                  capture_output=True, timeout=30)
+
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            first, second = workers.submit(run), workers.submit(run)
+            results = [first.result(), second.result()]
+        for result in results:
+            self.assertEqual(result.returncode, 0, result.stderr)
+        return sum(result.stdout.startswith('Assigned ') for result in results)
+
+    def test_competing_processes_do_not_assign_same_job_twice_with_spare_capacity(self):
+        self.queue_job()
+        self.ready()
+        self.assertEqual(self.scheduler_processes(2), 1)
+        self.assertEqual(Attempt.objects.count(), 1)
+        self.assertEqual(Lease.objects.filter(released_at=None).count(), 4)
+
+    def test_parallel_processes_skip_device_and_shared_conflicts_past_first_page(self):
+        first = self.queue_job()
+        self.ready()
+        for index in range(21):
+            self.queue_job(f'wait-{index}')
+        shared = self.station_job('shares-first-station', 'shared-station')
+        independent = self.station_job('independent', 'separate-station')
+        self.assertEqual(self.scheduler_processes(2), 2)
+        attempts = list(Attempt.objects.order_by('epoch'))
+        self.assertEqual([attempt.job_id for attempt in attempts], [first.pk, independent.pk])
+        self.assertLess(attempts[0].epoch, attempts[1].epoch)
+        self.assertEqual(Lease.objects.filter(released_at=None).count(), 8)
+        shared.refresh_from_db()
+        self.assertEqual(shared.state, 'queued')
+        self.assertFalse(shared.attempts.exists())
+
+    @override_settings(SIMULATOR_WORKER_SLOTS=2)
+    def test_expired_claim_does_not_overlap_old_assignment_or_block_independent_station(self):
+        job, attempt, identity = self.allocate()
+        Attempt.objects.filter(pk=attempt.pk).update(created_at=timezone.now() - timedelta(seconds=31))
+        self.queue_job('same-device-after-expiry')
+        independent = self.station_job('independent-after-expiry', 'separate-station')
+        new_attempt = Attempt.objects.get(pk=schedule_once())
+        self.assertEqual(new_attempt.job_id, independent.pk)
+        job.refresh_from_db()
+        self.assertEqual((job.state, job.dispatch_reason), ('quarantined', 'CLAIM_EXPIRED'))
+        self.assertEqual(attempt.leases.filter(released_at=None).count(), 4)
+        self.assertEqual(self.api('claim', identity).status_code, 409)
+        with self.assertRaises(Rejected):
+            from .simulation import release
+            release(Actor(self.admin.pk), job.pk)
 
 
 class BinaryTransportTests(SimpleTestCase):

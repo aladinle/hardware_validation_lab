@@ -118,11 +118,16 @@ def finalize(agent_id,raw,payload):
         termination_confirmed=True,quarantine_required=result['quarantine_required'],report=envelope)
     from django.utils import timezone
     from .models import Cancellation
-    state='quarantined' if result['quarantine_required'] or attempt.deadline<=timezone.now() or attempt.leases.filter(resource__quarantined=True).exists() else 'completed'
+    prior_quarantine = attempt.state == 'quarantined'
+    resource_quarantine = result['quarantine_required'] or attempt.leases.filter(resource__quarantined=True).exists()
+    state = 'quarantined' if prior_quarantine or resource_quarantine else 'completed'
+    reason = attempt.job.dispatch_reason if prior_quarantine else ''
+    if result['quarantine_required']:
+        reason = 'CLEANUP_OR_EVIDENCE_INCOMPLETE'
     Cancellation.objects.filter(job=attempt.job,termination_confirmed_at=None).update(termination_confirmed_at=timezone.now())
     attempt.state=state;attempt.save(update_fields=['state'])
-    Job.objects.filter(pk=attempt.job_id).update(state=state,dispatch_reason='CLEANUP_OR_EVIDENCE_INCOMPLETE' if result['quarantine_required'] else '')
-    if state=='quarantined':
+    Job.objects.filter(pk=attempt.job_id).update(state=state,dispatch_reason=reason)
+    if resource_quarantine:
         Resource.objects.filter(lease__attempt=attempt,lease__released_at=None).update(quarantined=True)
     audit(None,agent.project,'execution.result_recorded',attempt.pk)
     return acknowledgement(stored)

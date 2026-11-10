@@ -13,6 +13,12 @@ if len(SECRET_KEY) < 40:
     raise ImproperlyConfigured("Set LAB_SECRET_KEY to a random secret of at least 40 characters.")
 DEBUG = False
 SIMULATOR_DISPATCH = os.environ.get('LAB_SIMULATOR_DISPATCH') == '1'
+try:
+    SIMULATOR_WORKER_SLOTS = int(os.environ.get("LAB_SIMULATOR_WORKER_SLOTS", "1"))
+except ValueError as exc:
+    raise ImproperlyConfigured("LAB_SIMULATOR_WORKER_SLOTS must be an integer from 1 to 16.") from exc
+if not 1 <= SIMULATOR_WORKER_SLOTS <= 16:
+    raise ImproperlyConfigured("LAB_SIMULATOR_WORKER_SLOTS must be an integer from 1 to 16.")
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]"]
 INSTALLED_APPS = [
     "django.contrib.auth", "django.contrib.contenttypes", "django.contrib.sessions",

@@ -76,10 +76,16 @@ def executable_versions(user, project):
 
 
 def station_rows(devices):
-    from .dispatch import agent_ready
-    from .models import AgentDevice, DispatchPolicy, Resource
+    from .dispatch import agent_ready, slot_keys
+    from .models import AgentDevice, DispatchPolicy, Lease, Resource
     from .simulation import require_ready
     rows = []
+    capacity = settings.SIMULATOR_WORKER_SLOTS
+    held_slots = Lease.objects.filter(resource__kind='global', resource__project=None, released_at=None)
+    global_held = held_slots.count()
+    disabled_slots = Resource.objects.filter(
+        project=None, kind='global', key__in=slot_keys(capacity), quarantined=True,
+    ).exclude(pk__in=held_slots.values('resource_id')).count()
     for device in devices:
         policy = DispatchPolicy.objects.filter(device=device, enabled=True).select_related("agent", "version").first()
         if device.source != "simulated" or not device.enabled:
@@ -90,12 +96,13 @@ def station_rows(devices):
             label = "Simulator dispatch disabled"
         else:
             resources = Resource.objects.filter(
-                Q(project=None, kind="global", key="single_worker")
-                | Q(project_id=device.project_id, kind="device", key=str(device.pk))
+                Q(project_id=device.project_id, kind="device", key=str(device.pk))
                 | Q(project_id=device.project_id, kind="agent", key=str(policy.agent_id))
                 | Q(pk__in=policy.shared_resources.values("pk"))
             )
-            if resources.filter(quarantined=True).exists():
+            if resources.filter(quarantined=True).exists() or resources.filter(
+                lease__released_at=None, lease__attempt__state='quarantined',
+            ).exists():
                 label = "Simulator unavailable due to quarantine"
             elif resources.filter(lease__isnull=False, lease__released_at=None).exists():
                 label = "Simulator slot held"
@@ -107,6 +114,8 @@ def station_rows(devices):
                     if (not AgentDevice.objects.filter(agent=policy.agent, device=device, active=True).exists()
                             or policy.agent.execution_package_sha256 != policy.version.manifest["plugin_package_sha256"]):
                         label = "Simulator setup required"
+                    elif global_held + disabled_slots >= capacity:
+                        label = "Simulator worker capacity occupied"
                     else:
                         label = "Fresh simulator readiness observed"
                 except (Rejected, ContractError):

@@ -8,7 +8,7 @@ from contracts.agents_v1 import schema, text, version
 from contracts.journal_v1 import sha
 from contracts.simulation_v1 import SCENARIOS
 from contracts.v1 import ContractError, identifier
-from .dispatch import authority, enabled, receiver
+from .dispatch import RECOVERABLE_REASONS, authority, enabled, held_leases, receiver
 from .models import (Agent, AgentDevice, Attempt, Cancellation, Device, Job, Lease, Membership, Resource,
                      Role, SimulationRelease, SimulatorState, User)
 from .services import audit, digest
@@ -16,7 +16,7 @@ from .submissions import Rejected, locked_scope
 
 
 def active_attempts(agent_id):
-    return Attempt.objects.filter(agent_id=agent_id,leases__released_at=None).distinct()
+    return Attempt.objects.filter(agent_id=agent_id,leases__released_at=None,leases__isnull=False).distinct()
 
 
 @transaction.atomic
@@ -105,12 +105,15 @@ def control(agent_id,raw,payload):
     if attempt is None or type(payload['epoch']) is not int or payload['epoch']!=attempt.epoch or not isinstance(payload['claim_token'],str) or not hmac.compare_digest(digest(payload['claim_token']),attempt.claim_digest):
         raise Rejected('STALE_CLAIM','Stop/control receiver identity mismatch.',409)
     if type(payload['acknowledge']) is not bool:raise ContractError('Use boolean cancellation acknowledgement.')
-    leases=list(attempt.leases.filter(released_at=None).select_related('resource'))
-    if not leases or any(l.epoch!=attempt.epoch or l.resource.fencing_epoch!=attempt.epoch for l in leases):
-        raise Rejected('STALE_FENCE','Stop/control cannot affect another allocation.',409)
+    leases = held_leases(attempt)
     reason=None
     if not hasattr(attempt,'execution_result'):
-        if attempt.deadline<=timezone.now():reason='LEASE_EXPIRED'
+        from .recovery import allocation_failure, quarantine
+        failure = allocation_failure(attempt, agent, leases)
+        if failure:
+            quarantine(attempt, failure)
+        agent.execution_contact_at = timezone.now()
+        agent.save(update_fields=['execution_contact_at'])
         if not SimulatorState.objects.filter(device=attempt.job.device,attached=True).exists():reason='SIMULATOR_DETACHED'
         try:authority(attempt.job)
         except (Rejected,Http404,ContractError):reason='AUTHORITY_REVOKED'
@@ -129,33 +132,41 @@ def control(agent_id,raw,payload):
 @transaction.atomic
 def release(actor,job_id):
     enabled()
-    # Same global -> requester/admin users -> project -> agent -> Attempt/resource order as allocator.
-    global_resource=Resource.objects.select_for_update().filter(kind='global',key='single_worker',project=None).first()
+    # Match the allocator's requester -> project -> agent -> attempt/resource order.
     job=Job.objects.select_related('batch').filter(pk=job_id).first()
-    if job is None or global_resource is None:raise Http404
+    if job is None:raise Http404
     list(User.objects.select_for_update().filter(pk__in=[actor.user_id,job.batch.requester_id]).order_by('pk'))
     user,project,*_=locked_scope(actor,job.batch.project_id,manager=True)
     attempt=Attempt.objects.filter(job=job).first()
     if attempt is None:raise Rejected('NO_EXECUTION','No allocation exists.',409)
     agent=Agent.objects.select_for_update().get(pk=attempt.agent_id)
     attempt=Attempt.objects.select_for_update().get(pk=attempt.pk)
+    job.refresh_from_db(fields=['state', 'dispatch_reason'])
     existing=SimulationRelease.objects.filter(attempt=attempt).first()
     if existing:return {'released':True,'execution_id':str(attempt.pk),'hardware_ready':False}
     if job.device.source!='simulated' or not agent.enabled or not hasattr(attempt,'execution_result'):
         raise Rejected('UNSAFE_RELEASE','Stored stopped result and enabled simulator required.',409)
     from .dispatch import agent_ready
     agent_ready(agent,fresh=False)
+    if (agent.execution_package_sha256 != attempt.assignment['manifest']['plugin_package_sha256']
+            or not AgentDevice.objects.filter(agent=agent, device=job.device, active=True).exists()):
+        raise Rejected('UNSAFE_RELEASE','Original simulator scope and package are required.',409)
     require_ready(agent,job.device)
     result=attempt.execution_result;observed=agent.readiness
-    leases=list(attempt.leases.filter(released_at=None).select_related('resource'))
-    list(Resource.objects.select_for_update().filter(pk__in=[l.resource_id for l in leases]).order_by('pk'))
-    if attempt.state!='completed' or result.quarantine_required or not result.termination_confirmed or result.cleanup_status!='COMPLETE' or result.evidence_status!='COMPLETE' or len(leases)!=4 or any(l.epoch!=attempt.epoch or l.resource.fencing_epoch!=attempt.epoch or l.resource.quarantined for l in leases):
+    leases = held_leases(attempt, lock=True)
+    recovered = attempt.state == 'quarantined' and job.dispatch_reason in RECOVERABLE_REASONS
+    if (attempt.state != 'completed' and not recovered) or result.quarantine_required or not result.termination_confirmed or result.cleanup_status!='COMPLETE' or result.evidence_status!='COMPLETE' or any(l.resource.quarantined for l in leases):
         raise Rejected('UNSAFE_RELEASE','Uncertain/quarantined/incomplete resources remain held.',409)
     if observed.get('completed_execution_id')!=str(attempt.pk) or observed.get('completion_sha256')!=result.completion_sha256 or observed.get('acknowledged') is not True or str(agent.journal_id)!=attempt.assignment.get('simulation',{}).get('journal_id'):
         raise Rejected('READINESS_CONFLICT','Fresh readiness must match the acknowledged completion and original journal.',409)
     cancellation=Cancellation.objects.filter(job=job).first()
     if cancellation and cancellation.termination_confirmed_at is None:raise Rejected('STOP_UNCONFIRMED','Cancellation is not confirmed termination.',409)
-    record=SimulationRelease.objects.create(attempt=attempt,administrator=user,proof=observed)
+    proof = {**observed, 'recovery_reason': job.dispatch_reason} if recovered else observed
+    record=SimulationRelease.objects.create(attempt=attempt,administrator=user,proof=proof)
     Lease.objects.filter(pk__in=[l.pk for l in leases],released_at=None).update(released_at=record.released_at)
-    audit(user,project,'simulator.allocation_released',attempt.pk)
+    if recovered:
+        attempt.state = 'completed'
+        attempt.save(update_fields=['state'])
+        Job.objects.filter(pk=job.pk).update(state='completed', dispatch_reason='')
+    audit(user,project,'simulator.allocation_reconciled' if recovered else 'simulator.allocation_released',attempt.pk)
     return {'released':True,'execution_id':str(attempt.pk),'hardware_ready':False}
