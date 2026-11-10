@@ -6,7 +6,7 @@ Reconciled 2026-11-03. Project name: **Hardware Validation Lab**. LabFlow is the
 
 Combine the original user brief (sections 1-8) with LabFlow Detailed Implementation Plan (18 pages, planning version 1.0, 2026-11-03). Preserve the original Django stack, four human roles, project isolation, hardware safety and later technology portfolio. Add the PDF's CAN comparison, versioned API, durable submissions, agent journal/reconciliation, CI CLI/reporting, schedules and measurable failure-injection gates. Its copy-ready prompt is reference material, not separate implementation authority.
 
-**M2B.8 is merged into local main.** See [M2B_8.md](M2B_8.md) and [STATUS.md](STATUS.md) for local evidence and review limits. A continuation starts one individual gate. Stop before M3 until the user requests continuation. Simulated release requires current stopped, cleanup, evidence, readiness and fencing proof. Physical readiness is unknown.
+**M2B.8 is merged into local main. M3.1–M3.3 are ready for review on the scheduler feature branch.** See [M3_1_3.md](M3_1_3.md) and [STATUS.md](STATUS.md) for evidence and limits. Simulated release requires current stopped, cleanup, evidence, readiness and fencing proof. Physical readiness is unknown.
 
 Initial target: one lab, one or two stations, one device per job, independent parallel jobs, desktop and phone browsers. Projects remain authorization boundaries within a lab. Coordinated multi-device work is retained for its own later gate. No Apple affiliation/certification or validation on unavailable Mac hardware. No shared human credentials, invented results or claimed physical validation from simulation.
 
@@ -91,6 +91,8 @@ First meaningful plugin: **CAN payload file comparison**. Explicit expected/actu
 **Gate:** browser/HTTP -> authenticated simulator agent -> SQL outcome -> authorized versioned report; pass/substitution/missing/extra/leading insertion/invalid hex/empty fixtures; assertion FAIL versus setup/malformed ERROR/runner TIMEOUT/detach; partial prepare cleans only owned acquired resources; arbitrary commands/paths rejected; unauthorized artifact denied; checksum validation; exact assignment/result/upload replay safe, conflicts cannot overwrite; restart journal prevents second launch; second plugin needs registry/config, not scheduler rewrite. Test native Windows/Linux supervision where available and label untested platforms. This is the first usable **simulator MVP**, not physical validation.
 
 ### M3 - parallel scheduling, recovery and schedules
+
+The review sequence is M3.1 safe assignment, M3.2 parallel scheduling, M3.3 recovery and quarantine, M3.4 cancellation and retry, M3.5 independent batch progress, M3.6 recurring schedules, and M3.7 end-to-end verification. The first three slices are on the [scheduler review branch](M3_1_3.md). The full M3 gate below applies at M3.7.
 
 Harden transactional claims/constraints/fencing, competing schedulers, heartbeat/lease/ack deadlines, shared station resources, global/per-agent limits, FIFO compatibility/fairness, safe reconciliation and audited admin quarantine/release. Distinguish pending/confirmed cancel, recheck dispatch authority, safely cancel after revocation, preserve every attempt and bounded retry. Add independent parallel batches/partial progress, immutable snapshots and recurring Schedule/Occurrence with timezone rules and unique occurrence key to prevent overnight duplicates after restart.
 

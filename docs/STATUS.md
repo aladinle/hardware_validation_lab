@@ -1,3 +1,22 @@
+# M3.1–M3.3 scheduler review
+
+**2026-11-09.** M3.1 safe assignment, M3.2 parallel scheduling and M3.3 recovery are implemented on `features/m3.1-m3.3-scheduler-recovery`, based on local main `3a23a0f`. The branch is ready for review.
+
+| Task | Evidence |
+| --- | --- |
+| M3.1 | Two scheduler processes on PostgreSQL competed for one queued job with two slots available. SQL retained one attempt and four held leases. Regression tests also cover immutable lease identity/release, stable claims and stale ownership rejection. |
+| M3.2 | Two scheduler processes allocated independent stations while 21 same-device jobs and a shared-station job remained queued. Two installed Windows agents then ran at the same time through live loopback HTTP. The first journal still recorded RUNNING after the second worker had sealed its result. |
+| M3.3 | The second agent exited before sending its completion receipt. Injected lease expiry in the isolated database kept all four leases held. After restarting the review API, the same installed agent replayed the original PASS with one recorded launch, then an administrator released it using fresh acknowledged idle proof. Unclaimed reservations and stale execution contact are covered by PostgreSQL regressions. |
+| Regression and schema | `manage.py test lab -v 1 --noinput` passed 193 tests in 76.833 seconds on PostgreSQL 18.1 with the actual installed 0.8.0 wheel. The additional stale execution contact regression passed separately in 1.263 seconds. Fresh migrations, migration drift and Django checks passed in the final native review database. Ruff and both environment dependency checks passed. |
+
+Results are retained in ignored `.local/m3-pg-final.txt`, `.local/m3-contact.txt`, `.local/m3-native-final.txt` and `.local/m3-native-final-proof`. The live review used `scheduler --confirm-simulated`, the installed `agent.poller`, and the existing audited simulated release service. It retired only the isolated review agents and stopped only the API processes it launched.
+
+Changed the scheduler, recovery and evidence services, station status, simulator capacity setting and Compose environment, PostgreSQL lease identity migration 0011, and focused tests. Native agent source and protocol are compatible with the existing 0.8.0 package. The default remains one slot. Parallel review used two slots. Uncertain journals and legacy/detach/cleanup quarantine stay held. Evidence is local PostgreSQL and native Windows simulation. Browser, Docker, physical hardware, the 100-job M3 gate and comprehensive distributed failure coverage were outside this review.
+
+Review the branch using the [five-minute demo and three exercises](M3_1_3.md). M3.4 cancellation and retry is the next task after review and explicit continuation.
+
+---
+
 # M2B.8 simulator portal review
 
 **2026-11-09.** The user authorized the M2B.7 merge and M2B.8 implementation. Committed M2B.7 as `420817b` and merged it into local `main` at `8b6d767`. The user subsequently approved the M2B.8 merge into local `main` from `features/m2b.8-simulator-portal`. The integration checks below are from the implementation review.
