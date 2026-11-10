@@ -19,6 +19,12 @@ except ValueError as exc:
     raise ImproperlyConfigured("LAB_SIMULATOR_WORKER_SLOTS must be an integer from 1 to 16.") from exc
 if not 1 <= SIMULATOR_WORKER_SLOTS <= 16:
     raise ImproperlyConfigured("LAB_SIMULATOR_WORKER_SLOTS must be an integer from 1 to 16.")
+try:
+    SIMULATOR_MAX_RETRIES = int(os.environ.get("LAB_SIMULATOR_MAX_RETRIES", "0"))
+except ValueError as exc:
+    raise ImproperlyConfigured("LAB_SIMULATOR_MAX_RETRIES must be an integer from 0 to 2.") from exc
+if not 0 <= SIMULATOR_MAX_RETRIES <= 2:
+    raise ImproperlyConfigured("LAB_SIMULATOR_MAX_RETRIES must be an integer from 0 to 2.")
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]"]
 INSTALLED_APPS = [
     "django.contrib.auth", "django.contrib.contenttypes", "django.contrib.sessions",

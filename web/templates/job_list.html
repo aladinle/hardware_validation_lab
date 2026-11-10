@@ -5,9 +5,10 @@
         <a href="{% url 'job_page' project.pk job.pk %}">{{ job.snapshot.test_name }}</a>
         <p>{{ job.snapshot.device_name }} · {{ job.snapshot.device_source }}</p>
         <p class="small">{{ job.created_at|date:'M j, Y H:i T' }}</p>
+        <p><a href="{% url 'batch_page' project.pk job.batch_id %}">Batch progress</a></p>
         {% if job.cancellation and not job.cancellation.termination_confirmed_at %}<p>Cancellation pending</p>{% endif %}
       </div>
-      <span class="tag">{{ job.get_state_display }} · {% if job.recorded_outcome %}{{ job.recorded_outcome }}{% elif job.state == 'cancelled' %}CANCELLED{% else %}Not evaluated{% endif %}</span>
+      <span class="tag">{{ job.get_state_display }} · {% if page == 'results' and job.recorded_outcome %}Latest stored {{ job.recorded_outcome }}{% elif job.state == 'cancelled' %}CANCELLED{% elif job.recorded_outcome and job.state == 'completed' %}{{ job.recorded_outcome }}{% elif job.recorded_outcome and job.state == 'quarantined' %}Latest stored {{ job.recorded_outcome }}{% else %}Not evaluated{% endif %}</span>
     </article>
   {% empty %}
     <div class="empty"><h3>{{ empty_title }}</h3><p>{{ empty_text }}</p></div>

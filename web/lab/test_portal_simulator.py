@@ -1,3 +1,4 @@
+from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import skipUnless
@@ -7,6 +8,8 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from .models import Attempt, Cancellation, Device, DeviceGrant, Job
+from .simulation import request_cancel
+from .submissions import Actor, submit
 from .test_dispatch import DispatchFixture
 
 
@@ -71,3 +74,24 @@ class SimulatorPortalTests(DispatchFixture, TestCase):
             self.assertEqual(self.client.post(url).status_code, 409)
         legacy = reverse("queue_simulator", args=[self.project.pk, self.old_version.pk])
         self.assertEqual(self.client.get(legacy).status_code, 404)
+
+    def test_independent_batch_shows_partial_state_and_filters_revoked_items(self):
+        second = Device.objects.create(project=self.project, name="Other station", source="simulated",
+                                       capabilities=["can_payload_files"])
+        grant = DeviceGrant.objects.create(membership=self.member, device=second)
+        payload = deepcopy(self.payload)
+        payload["items"].append({**payload["items"][0], "device_id": str(second.pk)})
+        batch, _ = submit(Actor(self.operator.pk), "two-stations", payload)
+        cancelled = batch.jobs.get(device=second)
+        request_cancel(Actor(self.operator.pk), cancelled.pk)
+        url = reverse("batch_page", args=[self.project.pk, batch.pk])
+        api = f"/api/v1/projects/{self.project.pk}/batches/{batch.pk}"
+        self.assertContains(self.client.get(url), "Other station")
+        data = self.client.get(api).json()
+        self.assertEqual({job["state"] for job in data["jobs"]}, {"queued", "cancelled"})
+        grant.delete()
+        self.assertNotContains(self.client.get(url), "Other station")
+        self.assertEqual(len(self.client.get(api).json()["jobs"]), 1)
+        self.client.force_login(self.engineer)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.get(api).status_code, 404)

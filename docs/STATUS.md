@@ -1,3 +1,24 @@
+# M3.4–M3.7 review
+
+**2026-11-09.** The approved M3.1–M3.3 merge is local main `065ae56`, from feature commit `ab49e65`. M3.4–M3.7 are implemented on `features/m3.4-m3.7-batches-schedules` for review.
+
+| Task | Actual evidence |
+| --- | --- |
+| M3.4 | An installed agent ran the worker-crash profile and stored ERROR. Explicit release with acknowledged idle proof queued the retry after backoff. The retry stored PASS under a new execution ID and retained the original ERROR. Replaying the old release left the new attempt's four leases held. A live grant revocation produced a confirmed native CANCELLED result. |
+| M3.5 | Django portal and v1 batch checks exposed queued and cancelled items independently and filtered a revoked item's row. The native load review submitted five 20-item batches. Job snapshots and batch identity are protected by PostgreSQL, and attempt-specific report URLs preserve access to earlier results under current grants. |
+| M3.6 | Daily occurrence tests covered the spring gap, fall fold, idempotent create, missed runs and grant revocation. Two real scheduler processes competed for a due occurrence in local PostgreSQL and produced one batch. Restarting the API and running the schedulers again left one occurrence. |
+| M3.7 load | Final harness recorded 100 jobs, 100 attempts and 100 native launches. There were zero observed duplicate launches or conflicting active leases. Outcomes were 80 PASS and 20 missing-byte FAIL. Peak queue depth was 100 and peak held leases was eight. The 50 paired assignment rounds took 0.929 s median, 1.203 s p95 and 1.500 s maximum, including scheduler process startup. The review repeated three uploads and replayed one lost assignment reply and one lost result acknowledgement across two API restarts. |
+| M3.7 faults | Real native workers overlapped on independent stations. An agent exit after launch left its journal uncertain with one launch and no result. It retained all four leases across API and agent restart, and the next job on that device stayed queued. In a separate case a late sealed PASS replayed after an API restart and was safely reconciled. Cleanup failure preserved PASS while quarantine denied release. |
+| PostgreSQL regression | `manage.py test lab -v 1 --noinput` with the actual 0.8.0 wheel passed all 200 tests in 82.039 seconds on PostgreSQL 18.1. Fresh migration, migration drift, Django system, Ruff and both environment dependency checks passed. Applying 0013 to the earlier isolated stress database preserved its 100 results and scheduled occurrence. |
+
+Changed PostgreSQL migrations 0012–0013, the allocator and retry release path, historical reports, scoped batch page and API, schedule services and API, settings and focused regressions. The native package and wire protocol remain compatible with 0.8.0. The review uses simulation on Windows, local PostgreSQL and loopback HTTP. Batch rendering was checked through Django HTTP tests. Docker, physical hardware and cross-host load are outside this evidence.
+
+The repeatable `tests/m3_stress.py` harness uses two independent Windows agents and two scheduler processes per round. Private review output is in `.local/m3-stress-final.txt` and `.local/m3-stress-final/metrics.json`. Fault review logs are `.local/m3-fault-final.txt` and `.local/m3-uncertain-final.txt`. The review scopes retire their own credentials and retain SQL records and journals.
+
+The next action is to review M3.4–M3.7 and approve its merge if satisfied. M3C coordinated multi-device reservation is the next separate gate. [Five-minute demo, commands and exercises](M3_4_7.md)
+
+---
+
 # M3.1–M3.3 scheduler review
 
 **2026-11-09.** M3.1 safe assignment, M3.2 parallel scheduling and M3.3 recovery are implemented on `features/m3.1-m3.3-scheduler-recovery`, based on local main `3a23a0f`. The branch is ready for review.

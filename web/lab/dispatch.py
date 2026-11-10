@@ -8,7 +8,7 @@ import re
 from uuid import uuid4
 from django.conf import settings
 from django.db import connection, transaction
-from django.db.models import F
+from django.db.models import F, Q
 from django.http import Http404, HttpResponse
 from django.utils import timezone
 from contracts.agents_v1 import ids, schema
@@ -136,7 +136,9 @@ def receiver(agent_id,raw,*,execution_id=None):
 def schedule_once():
     enabled()
     from .recovery import sweep
+    from .schedules import materialize_due
     sweep()
+    materialize_due()
     count = settings.SIMULATOR_WORKER_SLOTS
     if not 1 <= count <= MAX_WORKER_SLOTS:
         raise Rejected('INVALID_CAPACITY', 'Use between 1 and 16 simulator worker slots.', 409)
@@ -144,7 +146,8 @@ def schedule_once():
     candidates = Job.objects.filter(
         state='queued', device__dispatch_policy__enabled=True,
         version_id=F('device__dispatch_policy__version_id'),
-    ).order_by('created_at', 'pk').values_list('pk', flat=True)
+    ).filter(Q(retry_not_before__isnull=True) | Q(retry_not_before__lte=timezone.now())
+             | Q(queue_deadline__lte=timezone.now())).order_by('created_at', 'pk').values_list('pk', flat=True)
     for job_id in candidates.iterator(chunk_size=20):
         execution, capacity_available = try_assignment(job_id, count)
         if execution or not capacity_available:
@@ -168,8 +171,12 @@ def try_assignment(job_id, count):
     if job.state != 'queued':
         return None, True
     if job.queue_deadline <= timezone.now():
-        Job.objects.filter(pk=job.pk).update(state='expired', dispatch_reason='QUEUE_EXPIRED')
+        Job.objects.filter(pk=job.pk).update(state='expired', dispatch_reason='QUEUE_EXPIRED', retry_not_before=None)
         audit(None, candidate.batch.project, 'queue.expired', job.pk)
+        return None, True
+    if job.retry_not_before and job.retry_not_before > timezone.now():
+        return None, True
+    if Lease.objects.filter(attempt__job=job, released_at=None).exists() or job.attempts.exclude(state='completed').exists():
         return None, True
 
     slots = [resource('global', key) for key in slot_keys(count)]
@@ -224,13 +231,14 @@ def try_assignment(job_id, count):
         for r in locked:
             r.fencing_epoch=epoch;r.save(update_fields=['fencing_epoch'])
             Lease.objects.create(resource=r,attempt=attempt,epoch=epoch,expires_at=deadline)
-        job.state='reserved';job.dispatch_reason='';job.save(update_fields=['state','dispatch_reason'])
+        job.state='reserved';job.dispatch_reason='';job.retry_not_before=None
+        job.save(update_fields=['state','dispatch_reason','retry_not_before'])
         audit(None,project,'attempt.assigned',attempt.pk)
         return str(attempt.pk), True
     except (Rejected, ContractError, Http404) as exc:
         reason = getattr(exc, 'code', 'INVALID_VERSION')
         if reason not in WAITING_REASONS:
-            Job.objects.filter(pk=job.pk).update(state='blocked', dispatch_reason=reason)
+            Job.objects.filter(pk=job.pk).update(state='blocked', dispatch_reason=reason, retry_not_before=None)
             audit(None, candidate.batch.project, 'dispatch.blocked', job.pk)
     return None, True
 

@@ -158,6 +158,47 @@ class ReleaseTests(DispatchFixture,TestCase):
         self.assertEqual(self.api('result',{**self.identity,'completion':self.seal,'completion_sha256':self.value}).status_code,409)
         self.assertEqual(ExecutionResult.objects.get().outcome,'PASS')
 
+    @override_settings(SIMULATOR_MAX_RETRIES=1)
+    def test_retry_waits_for_release_and_backoff_and_cancellation_tracks_current_attempt(self):
+        from pathlib import Path
+        from agent.runner import run_can
+        from .dispatch import schedule_once
+        from .models import SimulationRelease
+
+        root = Path(self.storage.name)
+        folder = root / 'retry-crash'
+        SimulatorState.objects.filter(device=self.device).update(scenario='worker_crash')
+        self.native = run_can(self.version.manifest, root / 'expected.hex', root / 'actual.hex',
+                              self.wheel, folder, parameters={'header_bytes': 0},
+                              simulation={'scenario': 'worker_crash', 'journal_id': str(self.agent.journal_id)})
+        self.assertEqual((self.native['outcome'], self.native['reason']), ('ERROR', 'CHILD_EXIT'))
+        self.output_bytes = {'run/' + file.name: file.read_bytes() for file in folder.iterdir() if file.is_file()}
+        self.setup_result()
+        self.stage()
+        self.assertEqual(self.finalize().status_code, 200)
+        self.assertIsNone(schedule_once())
+        self.ready_to_release()
+        release(Actor(self.admin.pk), self.job.pk, execution_id=self.attempt.pk)
+        self.job.refresh_from_db()
+        self.assertEqual(self.job.state, 'queued')
+        self.assertIsNotNone(self.job.retry_not_before)
+        self.assertIsNone(schedule_once())
+        Job.objects.filter(pk=self.job.pk).update(retry_not_before=timezone.now() - timedelta(seconds=1))
+        self.ready()
+        second = Attempt.objects.get(pk=schedule_once())
+        self.assertGreater(second.epoch, self.attempt.epoch)
+        self.assertEqual(second.job_id, self.job.pk)
+        with self.assertRaises(Rejected):
+            release(Actor(self.admin.pk), self.job.pk)
+        release(Actor(self.admin.pk), self.job.pk, execution_id=self.attempt.pk)
+        self.assertFalse(SimulationRelease.objects.filter(attempt=second).exists())
+        cancel = request_cancel(Actor(self.operator.pk), self.job.pk)
+        self.assertFalse(cancel['termination_confirmed'])
+        self.assertEqual(self.finalize().status_code, 409)
+        self.client.force_login(self.operator)
+        report_url = f'/api/v1/jobs/{self.job.pk}/attempts/{self.attempt.pk}/result'
+        self.assertEqual(self.client.get(report_url).json()['runner']['outcome'], 'ERROR')
+
     def test_sealed_completion_recovers_after_expired_lease_without_restarting(self):
         from .dispatch import schedule_once
         self.setup_result()

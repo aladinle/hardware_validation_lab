@@ -17,6 +17,7 @@ class Command(BaseCommand):
         parser.add_argument('--project')
         parser.add_argument('--device')
         parser.add_argument('--job')
+        parser.add_argument('--execution',help='Attempt ID for release when a job has multiple attempts.')
         parser.add_argument('--scenario',choices=SCENARIOS,default='normal')
         parser.add_argument('--confirm-simulated',action='store_true',required=True)
 
@@ -29,7 +30,7 @@ class Command(BaseCommand):
                 result={'source':'simulated','attached':value.attached,'scenario':value.scenario}
             else:
                 if not options['job']:raise ContractError('Job required.')
-                result=(release if options['operation']=='release' else request_cancel)(actor,options['job'])
+                result = release(actor, options['job'], execution_id=options['execution']) if options['operation']=='release' else request_cancel(actor,options['job'])
         except (User.DoesNotExist,Rejected,ContractError,Http404,ValueError) as exc:
             raise CommandError('Simulator action denied: '+(exc.message if isinstance(exc,Rejected) else 'verify identity, scope and safety prerequisites.')) from None
         self.stdout.write(json.dumps(result))

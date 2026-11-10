@@ -8,6 +8,7 @@ from lab import portal_jobs
 from lab import agent_api
 from lab import agent_portal
 from lab import dispatch
+from lab import schedule_api
 
 urlpatterns = [
     path("api/v1/projects/<uuid:project_id>/agents", agent_api.administrators),
@@ -28,6 +29,10 @@ urlpatterns = [
     path("api/v1/projects/<uuid:project_id>/devices/<uuid:device_id>/simulation", simulation_api.state),
     path("api/v1/devices/<uuid:device_id>/readiness", simulation_api.device_readiness),
     path("api/v1/jobs/<uuid:job_id>/result", evidence_api.result),
+    path("api/v1/jobs/<uuid:job_id>/attempts/<uuid:execution_id>/result", evidence_api.result),
+    path("api/v1/projects/<uuid:project_id>/batches/<uuid:batch_id>", api.batch_detail),
+    path("api/v1/projects/<uuid:project_id>/schedules", schedule_api.schedules),
+    path("api/v1/projects/<uuid:project_id>/schedules/<uuid:schedule_id>", schedule_api.schedule_detail),
     path("api/v1/outputs/<uuid:output_id>", evidence_api.output),
     path("health/", api.health),
     path("ready/", api.ready),
@@ -61,6 +66,7 @@ urlpatterns = [
     path("projects/<uuid:project_id>/inputs/", portal_jobs.input_upload, name="input_upload"),
     path("projects/<uuid:project_id>/workbench/", portal_jobs.workbench, name="workbench"),
     path("projects/<uuid:project_id>/jobs/<uuid:job_id>/", portal_jobs.job_page, name="job_page"),
+    path("projects/<uuid:project_id>/batches/<uuid:batch_id>/", portal_jobs.batch_page, name="batch_page"),
     path("projects/<uuid:project_id>/jobs/<uuid:job_id>/cancel/", portal_jobs.cancel_job, name="cancel_job"),
     path("projects/<uuid:project_id>/view/<str:section>/", views.project, name="section"),
     path("projects/<uuid:project_id>/records/<str:kind>/<uuid:record_id>/", views.detail, name="detail"),

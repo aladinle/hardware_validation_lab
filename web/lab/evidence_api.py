@@ -5,8 +5,8 @@ from .models import OutputArtifact
 
 
 @api_view(['GET'])
-def result(request,actor,job_id):
-    data=result_data(permitted_job(request,actor,job_id))
+def result(request,actor,job_id,execution_id=None):
+    data=result_data(permitted_job(request,actor,job_id), execution_id)
     if data is None:raise Http404
     return JsonResponse(data)
 

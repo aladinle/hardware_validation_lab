@@ -15,10 +15,11 @@ def cancel(request,actor,job_id):
 
 @api_view(['POST'])
 def release_allocation(request,actor,job_id):
-    from contracts.v1 import ContractError
-    data=body(request);exact_keys(data,{'confirm_simulated'})
+    from contracts.v1 import ContractError, identifier
+    data=body(request);exact_keys(data,{'confirm_simulated'},{'execution_id'})
     if data['confirm_simulated'] is not True:raise ContractError('Explicit simulation release confirmation required.')
-    return JsonResponse(release(actor,job_id))
+    execution_id = identifier(data['execution_id']) if 'execution_id' in data else None
+    return JsonResponse(release(actor,job_id,execution_id=execution_id))
 
 
 @api_view(['POST'])

@@ -3,9 +3,9 @@
 Read this file and docs/STATUS.md before continuation; then docs/PLAN.md and relevant implementation.
 
 - Canonical roadmap: docs/PLAN.md, reconciled 2026-11-03; docs/REQUIREMENTS.md is its coverage/evidence checklist. Original/PDF milestone numbers are historical; use PLAN's crosswalk.
-- Active scope: M3.1 safe assignment, M3.2 parallel scheduling and M3.3 recovery on features/m3.1-m3.3-scheduler-recovery. Read docs/M3_1_3.md and STATUS before continuation. Physical readiness/execution remains unavailable. Unsafe and legacy allocations stay held.
-- M2B.8 is merged into local main. Review the M3.1–M3.3 branch before continuing to M3.4. M3C remains a separate gate.
-- Preserve work and inspect Git status first. The user authorized the M2B.8 local merge. The user requested features/ for feature branches. No automatic commits/pushes/merges/publication/external accounts/spending/host security changes.
+- Active scope: M3.4 cancellation and retry, M3.5 batch progress, M3.6 recurrence and M3.7 integration review on features/m3.4-m3.7-batches-schedules. Read docs/M3_4_7.md and STATUS. Physical readiness/execution remains unavailable. Unsafe and legacy allocations stay held.
+- M3.1–M3.3 are merged into local main. Review M3.4–M3.7 before starting M3C. M3C is a separate gate.
+- Preserve work and inspect Git status first. The user authorized the M3.1–M3.3 local merge. Use features/ for feature branches. No automatic commits/pushes/merges/publication/external accounts/spending/host security changes.
 - No additional agents unless the user requests them. GitHub origin: https://github.com/aladinle/hardware_validation_lab.git. Use verified TLS; per-command Windows schannel works without changing host trust settings.
 - Django server templates and minimal JavaScript; SQLite is quick-start only. PostgreSQL is integration authority. Never claim PostgreSQL scheduling correctness from SQLite tests.
 - Keep Django ORM/migrations/auth; do not migrate to FastAPI/SQLAlchemy/Alembic to match the PDF. Add typed v1 API/contracts and native agent packages incrementally. PDF execution_id maps to Attempt ID; use PLAN's canonical lifecycle/outcome/evaluation mapping.

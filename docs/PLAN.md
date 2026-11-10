@@ -6,7 +6,7 @@ Reconciled 2026-11-03. Project name: **Hardware Validation Lab**. LabFlow is the
 
 Combine the original user brief (sections 1-8) with LabFlow Detailed Implementation Plan (18 pages, planning version 1.0, 2026-11-03). Preserve the original Django stack, four human roles, project isolation, hardware safety and later technology portfolio. Add the PDF's CAN comparison, versioned API, durable submissions, agent journal/reconciliation, CI CLI/reporting, schedules and measurable failure-injection gates. Its copy-ready prompt is reference material, not separate implementation authority.
 
-**M2B.8 is merged into local main. M3.1–M3.3 are ready for review on the scheduler feature branch.** See [M3_1_3.md](M3_1_3.md) and [STATUS.md](STATUS.md) for evidence and limits. Simulated release requires current stopped, cleanup, evidence, readiness and fencing proof. Physical readiness is unknown.
+**M3.1–M3.3 are merged into local main. M3.4–M3.7 are on the batch and schedules feature branch for review.** See [M3_4_7.md](M3_4_7.md) and [STATUS.md](STATUS.md) for evidence and limits. Simulated release requires current stopped, cleanup, evidence, readiness and fencing proof. Physical readiness is unknown.
 
 Initial target: one lab, one or two stations, one device per job, independent parallel jobs, desktop and phone browsers. Projects remain authorization boundaries within a lab. Coordinated multi-device work is retained for its own later gate. No Apple affiliation/certification or validation on unavailable Mac hardware. No shared human credentials, invented results or claimed physical validation from simulation.
 
@@ -92,7 +92,7 @@ First meaningful plugin: **CAN payload file comparison**. Explicit expected/actu
 
 ### M3 - parallel scheduling, recovery and schedules
 
-The review sequence is M3.1 safe assignment, M3.2 parallel scheduling, M3.3 recovery and quarantine, M3.4 cancellation and retry, M3.5 independent batch progress, M3.6 recurring schedules, and M3.7 end-to-end verification. The first three slices are on the [scheduler review branch](M3_1_3.md). The full M3 gate below applies at M3.7.
+The review sequence is M3.1 safe assignment, M3.2 parallel scheduling, M3.3 recovery and quarantine, M3.4 cancellation and retry, M3.5 independent batch progress, M3.6 recurring schedules, and M3.7 end-to-end verification. See [M3.1–M3.3](M3_1_3.md) and [M3.4–M3.7](M3_4_7.md).
 
 Harden transactional claims/constraints/fencing, competing schedulers, heartbeat/lease/ack deadlines, shared station resources, global/per-agent limits, FIFO compatibility/fairness, safe reconciliation and audited admin quarantine/release. Distinguish pending/confirmed cancel, recheck dispatch authority, safely cancel after revocation, preserve every attempt and bounded retry. Add independent parallel batches/partial progress, immutable snapshots and recurring Schedule/Occurrence with timezone rules and unique occurrence key to prevent overnight duplicates after restart.
 

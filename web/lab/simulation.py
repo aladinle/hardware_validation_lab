@@ -1,6 +1,7 @@
 """Explicit simulator controls. No physical readiness or timeout-based takeover."""
 import hmac
 from datetime import timedelta
+from django.conf import settings
 from django.db import transaction
 from django.http import Http404
 from django.utils import timezone
@@ -81,12 +82,16 @@ def request_cancel(actor,job_id):
     job=Job.objects.select_for_update().get(pk=job.pk)
     cancellation,created=Cancellation.objects.get_or_create(job=job,defaults={'requested_by':user,'reason':'USER_REQUEST'})
     if created:
-        if not job.attempts.exists():
-            if job.state!='expired':job.state='cancelled';job.save(update_fields=['state'])
+        if job.state == 'queued' or not job.attempts.exists():
+            if job.state != 'expired':
+                job.state = 'cancelled'
+                job.retry_not_before = None
+                job.dispatch_reason = ''
+                job.save(update_fields=['state', 'retry_not_before', 'dispatch_reason'])
             cancellation.termination_confirmed_at=timezone.now();cancellation.save(update_fields=['termination_confirmed_at'])
         else:
-            result=job.attempts.filter(execution_result__isnull=False).first()
-            if result and result.execution_result.termination_confirmed:
+            current = job.attempts.order_by('-epoch').first()
+            if hasattr(current, 'execution_result') and current.execution_result.termination_confirmed:
                 cancellation.termination_confirmed_at=timezone.now();cancellation.save(update_fields=['termination_confirmed_at'])
         audit(user,project,'cancellation.requested',job.pk)
     return cancel_data(cancellation)
@@ -130,14 +135,17 @@ def control(agent_id,raw,payload):
 
 
 @transaction.atomic
-def release(actor,job_id):
+def release(actor,job_id,*,execution_id=None):
     enabled()
     # Match the allocator's requester -> project -> agent -> attempt/resource order.
     job=Job.objects.select_related('batch').filter(pk=job_id).first()
     if job is None:raise Http404
     list(User.objects.select_for_update().filter(pk__in=[actor.user_id,job.batch.requester_id]).order_by('pk'))
     user,project,*_=locked_scope(actor,job.batch.project_id,manager=True)
-    attempt=Attempt.objects.filter(job=job).first()
+    attempts = job.attempts.order_by('-epoch')
+    if execution_id is None and attempts.count() > 1:
+        raise Rejected('EXECUTION_REQUIRED','Select the execution ID when a job has retries.',409)
+    attempt = attempts.filter(pk=execution_id).first() if execution_id else attempts.first()
     if attempt is None:raise Rejected('NO_EXECUTION','No allocation exists.',409)
     agent=Agent.objects.select_for_update().get(pk=attempt.agent_id)
     attempt=Attempt.objects.select_for_update().get(pk=attempt.pk)
@@ -169,4 +177,12 @@ def release(actor,job_id):
         attempt.save(update_fields=['state'])
         Job.objects.filter(pk=job.pk).update(state='completed', dispatch_reason='')
     audit(user,project,'simulator.allocation_reconciled' if recovered else 'simulator.allocation_released',attempt.pk)
+    if not recovered and cancellation is None and result.outcome == 'ERROR' and result.report['runner'].get('reason') in {
+        'CHILD_EXIT', 'RUNNER_ERROR',
+    }:
+        count = attempts.count()
+        retry_at = timezone.now() + timedelta(seconds=2 ** count)
+        if count <= settings.SIMULATOR_MAX_RETRIES and retry_at < job.queue_deadline:
+            Job.objects.filter(pk=job.pk).update(state='queued', dispatch_reason='RETRY_BACKOFF', retry_not_before=retry_at)
+            audit(user, project, 'attempt.retry_queued', attempt.pk)
     return {'released':True,'execution_id':str(attempt.pk),'hardware_ready':False}
