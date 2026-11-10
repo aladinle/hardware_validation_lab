@@ -74,7 +74,7 @@ def artifact_visible(actor, artifact, user, role):
 
 
 @transaction.atomic
-def publish(actor, project_id, definition_id, *, workload_wheel=None):
+def publish(actor, project_id, definition_id, *, workload_wheel=None, plugin='can_payload_compare'):
     user, project, role, member, principal = locked_scope(actor, project_id)
     definition = TestDefinition.objects.filter(pk=definition_id, project=project).first()
     if definition is None:
@@ -86,7 +86,7 @@ def publish(actor, project_id, definition_id, *, workload_wheel=None):
         # Only the trusted local management command supplies a wheel. Existing
         # browser/API publication retains metadata-only semantics.
         from workloads.registry import verify_wheel
-        content = executable_manifest(definition.draft_header_bytes, verify_wheel(workload_wheel))
+        content = executable_manifest(definition.draft_header_bytes, verify_wheel(workload_wheel),plugin=plugin)
     latest = definition.versions.order_by("-number").first()
     version = TestVersion.objects.create(definition=definition, number=latest.number + 1 if latest else 1,
                                          manifest=content, manifest_sha256=checksum(content), created_by=user)

@@ -15,8 +15,8 @@ from .submissions import Rejected, read_input
 
 def owned(agent_id,raw,payload):
     enabled()
-    agent,_=receiver(agent_id,raw)
-    attempt=guard(agent,payload['execution_id'],payload['epoch'],payload['claim_token'],allow_finalized=True)
+    agent,_=receiver(agent_id,raw,execution_id=payload['execution_id'])
+    attempt=guard(agent,payload['execution_id'],payload['epoch'],payload['claim_token'],allow_finalized=True,for_evidence=True)
     return agent,attempt
 
 
@@ -84,7 +84,7 @@ def finalize(agent_id,raw,payload):
     if existing:
         if existing.completion_sha256!=value:raise Rejected('RESULT_CONFLICT','Original outcome is immutable.',409)
         return acknowledgement(existing)
-    if attempt.state!='awaiting_evidence':raise Rejected('RESULT_STATE','Completion receipt required.',409)
+    if attempt.state not in ('awaiting_evidence','quarantined'):raise Rejected('RESULT_STATE','Completion receipt required.',409)
     result=validate_completion(sealed,attempt.assignment)
     outputs={o.name:o for o in attempt.outputs.all()}
     refs={name:ref for name,ref in sealed['files'].items() if name in OUTPUT_LIMITS}
@@ -96,10 +96,11 @@ def finalize(agent_id,raw,payload):
         report=validate_report_bytes(bytes(outputs['run/report.json'].content),attempt.assignment,result)
         # Pure validation only. No worker/process or hardware is invoked by HTTP.
         from agent.runner import validate_output
-        from workloads.can_payload_compare import human_report
+        from workloads.registry import human_report
         staged={role:read_input(getattr(attempt.job,role)) for role in ('expected','actual')}
         checked=validate_output(bytes(outputs['run/report.json'].content),probe=None,staged=staged,
-                                digest=attempt.assignment['manifest']['plugin_package_sha256'],parameters=attempt.assignment['parameters'])
+                                digest=attempt.assignment['manifest']['plugin_package_sha256'],parameters=attempt.assignment['parameters'],
+                                plugin=attempt.assignment['manifest']['plugin'])
         if checked!=report or bytes(outputs['run/report.txt'].content)!=human_report(report).encode():
             raise ContractError('Human/JSON report conflict.')
     if list(attempt.events.order_by('sequence').values_list('sequence',flat=True))!=[1,2]:
@@ -115,10 +116,13 @@ def finalize(agent_id,raw,payload):
     stored=ExecutionResult.objects.create(attempt=attempt,completion_sha256=value,outcome=result['outcome'],
         evaluation_status=result['evaluation_status'],cleanup_status=result['cleanup_status'],evidence_status=result['evidence_status'],
         termination_confirmed=True,quarantine_required=result['quarantine_required'],report=envelope)
-    state='quarantined' if result['quarantine_required'] else 'completed'
+    from django.utils import timezone
+    from .models import Cancellation
+    state='quarantined' if result['quarantine_required'] or attempt.deadline<=timezone.now() or attempt.leases.filter(resource__quarantined=True).exists() else 'completed'
+    Cancellation.objects.filter(job=attempt.job,termination_confirmed_at=None).update(termination_confirmed_at=timezone.now())
     attempt.state=state;attempt.save(update_fields=['state'])
     Job.objects.filter(pk=attempt.job_id).update(state=state,dispatch_reason='CLEANUP_OR_EVIDENCE_INCOMPLETE' if result['quarantine_required'] else '')
-    if result['quarantine_required']:
+    if state=='quarantined':
         Resource.objects.filter(lease__attempt=attempt,lease__released_at=None).update(quarantined=True)
     audit(None,agent.project,'execution.result_recorded',attempt.pk)
     return acknowledgement(stored)
@@ -138,8 +142,9 @@ def permitted_job(request,actor,job_id):
 def result_data(job):
     result=ExecutionResult.objects.filter(attempt__job=job).select_related('attempt').first()
     if result is None:return None
+    from .models import SimulationRelease
     return {**result.report,'received_at':result.received_at.isoformat(),'lifecycle':result.attempt.state,
-            'evidence_acknowledged':True,'leases_released':False}
+            'evidence_acknowledged':True,'leases_released':SimulationRelease.objects.filter(attempt=result.attempt).exists()}
 
 
 def download_response(output):

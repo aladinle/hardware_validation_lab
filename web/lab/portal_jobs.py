@@ -40,7 +40,10 @@ def job_page(request, project_id, job_id):
     if job is None:
         raise Http404
     from .evidence import result_data
-    return render(request, "job.html", {**ctx, "job": job, "result": result_data(job), "now": timezone.now()})
+    from .models import Cancellation
+    from .simulation import cancel_data
+    return render(request, "job.html", {**ctx, "job": job, "result": result_data(job),
+        "cancellation":cancel_data(Cancellation.objects.filter(job=job).first()),"now": timezone.now()})
 
 
 @login_required

@@ -189,7 +189,7 @@ class Job(models.Model):
     parameters = models.JSONField()
     snapshot = models.JSONField()
     queue_deadline = models.DateTimeField()
-    state = models.CharField(max_length=20, default="queued", choices=[(s,s.title()) for s in ("queued","reserved","running","completed","quarantined","blocked","expired")])
+    state = models.CharField(max_length=20, default="queued", choices=[(s,s.title()) for s in ("queued","reserved","running","completed","cancelled","quarantined","blocked","expired")])
     dispatch_reason = models.CharField(max_length=80, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -213,6 +213,9 @@ class Agent(models.Model):
     execution_package_sha256 = models.CharField(max_length=64, blank=True)
     execution_contact_at = models.DateTimeField(null=True)
     execution_platform = models.CharField(max_length=12, blank=True)
+    journal_id = models.UUIDField(null=True)
+    readiness = models.JSONField(default=dict)
+    readiness_at = models.DateTimeField(null=True)
     enabled = models.BooleanField(default=True)
     enrolled_at = models.DateTimeField(null=True)
     last_contact_at = models.DateTimeField(null=True)
@@ -299,7 +302,6 @@ class Attempt(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['job'], name='one_m2b5_attempt_per_job'),
-                       models.UniqueConstraint(fields=['agent'], name='one_m2b5_attempt_per_agent'),
                        models.CheckConstraint(condition=models.Q(epoch__gte=1), name='attempt_epoch_positive')]
 
 
@@ -352,3 +354,26 @@ class ExecutionResult(models.Model):
     quarantine_required = models.BooleanField()
     report = models.JSONField()
     received_at = models.DateTimeField(auto_now_add=True)
+
+
+class SimulatorState(models.Model):
+    device = models.OneToOneField(Device, on_delete=models.PROTECT, related_name='simulator_state')
+    attached = models.BooleanField(default=False)
+    scenario = models.CharField(max_length=24,default='normal')
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class Cancellation(models.Model):
+    job = models.OneToOneField(Job, on_delete=models.PROTECT, related_name='cancellation')
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT,null=True)
+    reason = models.CharField(max_length=40)
+    requested_at = models.DateTimeField(auto_now_add=True)
+    acknowledged_at = models.DateTimeField(null=True)
+    termination_confirmed_at = models.DateTimeField(null=True)
+
+
+class SimulationRelease(models.Model):
+    attempt = models.OneToOneField(Attempt,on_delete=models.PROTECT,related_name='simulation_release')
+    administrator = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    proof = models.JSONField()
+    released_at = models.DateTimeField(auto_now_add=True)

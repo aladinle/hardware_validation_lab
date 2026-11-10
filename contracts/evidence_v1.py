@@ -6,7 +6,8 @@ from .runner_v1 import strict_json
 from .v1 import ContractError
 
 OUTPUT_LIMITS = {'run/run.json':32768, 'run/report.json':8*1024*1024,
-                 'run/report.txt':65536, 'run/stdout.bin':8*1024*1024, 'run/stderr.bin':65536}
+                 'run/report.txt':65536, 'run/stdout.bin':8*1024*1024, 'run/stderr.bin':65536,
+                 'run/work/simulator-owned.tmp':64}
 MAX_OUTPUT_TOTAL = 18*1024*1024
 
 
@@ -21,6 +22,8 @@ def validate_completion(seal, packet):
     if (seal['execution_id'],seal['epoch'],seal['request_hash']) != (packet['execution_id'],packet['epoch'],checksum(packet)) or type(seal['epoch']) is not int:
         raise ContractError('Completion assignment identity mismatch.')
     files=seal['files']
+    if 'run/work/simulator-owned.tmp' in files and packet.get('simulation',{}).get('scenario')!='cleanup_error':
+        raise ContractError('Cleanup diagnostic requires the explicit immutable simulator profile.')
     allowed=set(OUTPUT_LIMITS)|{'delivery.json','inputs/expected.hex','inputs/actual.hex','inputs/plugin.whl'}
     if not isinstance(files,dict) or not {'delivery.json','inputs/expected.hex','inputs/actual.hex','inputs/plugin.whl','run/run.json'}<=set(files) or not set(files)<=allowed:
         raise ContractError('Invalid sealed file inventory.')

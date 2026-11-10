@@ -9,11 +9,11 @@ import sys
 import threading
 import time
 
-from contracts.plugins import validate_manifest, validate_parameters
+from contracts.plugins import SIMULATORS, validate_manifest, validate_parameters
 from contracts.runner_v1 import Limits, PROBES, strict_json
 from contracts.v1 import ContractError
-from workloads.can_payload_compare import MAX_INPUT_BYTES, human_report, json_report
-from workloads.registry import MAX_WHEEL_BYTES, verify_wheel
+from workloads.can_payload_compare import MAX_INPUT_BYTES, json_report
+from workloads.registry import MAX_WHEEL_BYTES, verify_wheel, human_report
 from .process_tree import create_tree
 
 BOOTSTRAP = "import sys; gate=sys.stdin.buffer.raw.readline(16); " \
@@ -81,8 +81,14 @@ def disk_usage(work):
     return total
 
 
-def validate_output(raw, *, probe, staged, digest, parameters=None):
+def validate_output(raw, *, probe, staged, digest, parameters=None, plugin='can_payload_compare'):
     report = strict_json(raw)
+    if probe is None and plugin in SIMULATORS:
+        from workloads.simulated_io import compare
+        expected=compare(plugin,staged,parameters)
+        expected.update(plugin_package_sha256=digest,plugin_version='0.1.0')
+        if report!=expected:raise ContractError('Synthetic IO report differs from bounded model.')
+        return report
     if not isinstance(report, dict) or type(report.get("schema_version")) is not int or report["schema_version"] != 1:
         raise ContractError("Unsupported worker report schema.")
     if probe == "cooperative" and report == {"schema_version": 1, "outcome": "CANCELLED", "evaluation_status": "NOT_EVALUATED"}:
@@ -171,9 +177,9 @@ def validate_output(raw, *, probe, staged, digest, parameters=None):
     return report
 
 
-def run_can(manifest, expected, actual, wheel, output_dir, *, parameters, limits=Limits(), cancel=None, _observer=None):
+def run_can(manifest, expected, actual, wheel, output_dir, *, parameters, limits=Limits(), cancel=None, _observer=None, simulation=None):
     return _run(manifest, {"expected": expected, "actual": actual}, wheel, output_dir,
-                parameters=parameters, limits=limits, cancel=cancel, probe=None, observer=_observer)
+                parameters=parameters, limits=limits, cancel=cancel, probe=None, observer=_observer, simulation=simulation)
 
 
 def run_probe(scenario, output_dir, *, limits=Limits(), cancel=None):
@@ -182,7 +188,7 @@ def run_probe(scenario, output_dir, *, limits=Limits(), cancel=None):
     return _run(None, {}, None, output_dir, parameters={}, limits=limits, cancel=cancel, probe=scenario)
 
 
-def _run(manifest, inputs, wheel, output_dir, *, parameters, limits, cancel, probe, observer=None):
+def _run(manifest, inputs, wheel, output_dir, *, parameters, limits, cancel, probe, observer=None, simulation=None):
     limits.validate()
     cancel = cancel if cancel is not None else threading.Event()
     output = safe_path(output_dir)
@@ -250,6 +256,9 @@ def _run(manifest, inputs, wheel, output_dir, *, parameters, limits, cancel, pro
         tree.resume(process)
         stdout, stderr = Capture(process.stdout, limits.stdout_bytes, overflow), Capture(process.stderr, limits.stderr_bytes, overflow)
         request = {"schema_version": 1, "manifest": manifest, "parameters": parameters, "probe": probe, "limits": asdict(limits)}
+        if simulation is not None:
+            from contracts.simulation_v1 import simulation as parse_simulation
+            request['simulation']=parse_simulation(simulation)
         payload = ("GO\n" + json_report(request)).encode("utf-8")
         if len(payload) > 65536:
             raise ContractError("Worker request exceeds bound.")
@@ -308,7 +317,8 @@ def _run(manifest, inputs, wheel, output_dir, *, parameters, limits, cancel, pro
                 result.update(outcome="ERROR", reason="OUTPUT_LIMIT")
             elif not reason and process.returncode == 0 and stdout.done.is_set() and stderr.done.is_set():
                 try:
-                    report = validate_output(bytes(stdout.data), probe=probe, staged=staged, digest=digest, parameters=parameters)
+                    report = validate_output(bytes(stdout.data), probe=probe, staged=staged, digest=digest, parameters=parameters,
+                                             plugin=manifest['plugin'] if manifest else 'can_payload_compare')
                     result.update(outcome=report["outcome"], evaluation_status=report["evaluation_status"], reason="PLUGIN_RESULT")
                 except (ContractError, KeyError, TypeError, ValueError):
                     result.update(outcome="ERROR", reason="MALFORMED_OUTPUT")

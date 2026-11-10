@@ -1,5 +1,9 @@
 # Architecture
 
+## M2B.7 simulator control and registered models
+
+SimulatorState is explicit offline attachment/fault policy. Immutable assignment snapshots add profile and authoritative journal ID; fresh observed host/journal readiness precedes allocation. Cancellation request/ACK/confirmed-stop remain separate. A narrow assigned-machine stop/evidence path survives requester revocation but cannot launch or download inputs. Explicit administrator release serializes with allocation and checks exact stopped completion, ACK, package/journal, clean evidence/cleanup and resource epochs. History survives reuse with new Attempt IDs/epochs. New pure file/network/framing models run through the registry without scheduler plugin cases; no sockets or physical adapters. Full UI workflow and distributed recovery remain .8/M3. See [M2B_7.md](M2B_7.md) and [STATUS.md](STATUS.md).
+
 ## M2B.6 result/evidence boundary
 
 Assignment-bound ordered events, fixed-name bounded SQL bytea outputs and an immutable ExecutionResult extend the existing allocator. Upload metadata/bytes commit atomically; result commit verifies the complete sealed inventory and immutable context before ACK eligibility. Native journal accepts only the authenticated matching backend ACK and retains all files. Current-authorized JSON and attachment routes share job scope. Basic job detail shows separate outcome/cleanup/evidence. All leases remain held; complete portal/readiness/release/cancel and M3 recovery remain later gates. Older sections describe their historical milestones. See [M2B_6.md](M2B_6.md) and [STATUS.md](STATUS.md).

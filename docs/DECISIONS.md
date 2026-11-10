@@ -1,5 +1,9 @@
 # Decisions
 
+## M2B.7 bounded simulation and explicit reuse
+
+Use fixed pure synthetic IO models, fixed fault profiles and capability-driven allocation, not downloaded code or arbitrary targets. Native control loss conservatively stops and retains ERROR/quarantine; unsealed agent death remains UNCERTAIN. Add stop-only evidence authority for revoked requesters while human read scope remains current. Replace the historical one-Attempt-per-agent prototype constraint with existing unique live resource leases; keep one Attempt per Job and one global worker. Release is a separate audited administrator transaction with immutable readiness proof, never an ACK side effect. Keep legacy/uncertain release, general recovery/fairness and parallelism at later gates. Package 0.8.0 retains CAN 0.3.0 and heartbeat 0.2.0; new models are 0.1.0. See [M2B_7.md](M2B_7.md) and [STATUS.md](STATUS.md).
+
 ## M2B.6 bounded SQL evidence storage
 
 Store a maximum of five fixed-name artifacts/18 MiB per Attempt in PostgreSQL bytea with their checksum instead of adding an untested object-store/SQL consistency boundary. SQL result and evidence acceptance commit before authenticated ACK; database triggers prevent update/delete of original outputs/events/outcomes. This is a bounded prototype choice, not a throughput/storage benchmark. Keep outcome/evaluation/cleanup/evidence separate, and conservatively hold leases until readiness/reconciliation exists. Package release 0.7.0 adds protocol behavior without changing the CAN 0.3.0 algorithm or identity heartbeat 0.2.0. No broker boundary/dependency was introduced. See [M2B_6.md](M2B_6.md) and [STATUS.md](STATUS.md).

@@ -35,7 +35,7 @@ def verify_wheel(path):
             if len(metadata) != 1 or wheel.getinfo(metadata[0]).file_size > 65536:
                 raise ContractError("Invalid release metadata.")
             lines = wheel.read(metadata[0]).decode('utf-8').splitlines()
-            if lines.count('Name: hardware-validation-lab-contracts') != 1 or lines.count('Version: 0.7.0') != 1:
+            if lines.count('Name: hardware-validation-lab-contracts') != 1 or lines.count('Version: 0.8.0') != 1:
                 raise ContractError("Unsupported release package/version.")
     except (OSError, zipfile.BadZipFile, KeyError, UnicodeError) as exc:
         raise ContractError("Unable to verify workload wheel.") from exc
@@ -50,7 +50,18 @@ def run(approved_manifest, inputs, parameters, *, wheel_path):
     digest = verify_wheel(wheel_path)
     if digest != approved_manifest["plugin_package_sha256"]:
         raise ContractError("Installed package digest does not match the approved version.")
-    result = compare(inputs["expected"], inputs["actual"], **parameters)
+    if spec.name=='can_payload_compare':result = compare(inputs["expected"], inputs["actual"], **parameters)
+    else:
+        from .simulated_io import compare as simulate
+        result=simulate(spec.name,inputs,parameters)
     result["plugin_package_sha256"] = digest
     result["plugin_version"] = approved_manifest["plugin_version"]
     return result
+
+
+def human_report(report):
+    if report['plugin']=='can_payload_compare':
+        from .can_payload_compare import human_report as render
+    else:
+        from .simulated_io import human_report as render
+    return render(report)

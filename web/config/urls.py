@@ -1,5 +1,6 @@
 from django.urls import path
 from lab import evidence, evidence_api
+from lab import simulation, simulation_api
 from django.views.generic import TemplateView
 from lab import views
 from lab import api
@@ -20,6 +21,12 @@ urlpatterns = [
     path("api/v1/agents/<uuid:agent_id>/events", agent_api.agent_endpoint('Bearer',evidence.event)),
     path("api/v1/agents/<uuid:agent_id>/output", agent_api.agent_endpoint('Bearer',evidence.upload_output,binary=True)),
     path("api/v1/agents/<uuid:agent_id>/result", agent_api.agent_endpoint('Bearer',evidence.finalize)),
+    path("api/v1/agents/<uuid:agent_id>/readiness", agent_api.agent_endpoint('Bearer',simulation.readiness)),
+    path("api/v1/agents/<uuid:agent_id>/control", agent_api.agent_endpoint('Bearer',simulation.control)),
+    path("api/v1/jobs/<uuid:job_id>/cancel", simulation_api.cancel),
+    path("api/v1/jobs/<uuid:job_id>/release", simulation_api.release_allocation),
+    path("api/v1/projects/<uuid:project_id>/devices/<uuid:device_id>/simulation", simulation_api.state),
+    path("api/v1/devices/<uuid:device_id>/readiness", simulation_api.device_readiness),
     path("api/v1/jobs/<uuid:job_id>/result", evidence_api.result),
     path("api/v1/outputs/<uuid:output_id>", evidence_api.output),
     path("health/", api.health),
