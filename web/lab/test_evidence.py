@@ -16,7 +16,6 @@ from django.utils import timezone
 from agent.runner import run_can
 from contracts.evidence_v1 import OUTPUT_LIMITS
 from contracts.journal_v1 import canonical, checksum
-from contracts.runner_v1 import Limits
 from .agent_services import create_agent, enroll
 from .dispatch import receipt, schedule_once
 from .models import (Attempt, DeviceGrant, ExecutionEvent, ExecutionResult, Job, Lease, OutputArtifact,
@@ -36,7 +35,7 @@ class EvidenceTests(DispatchFixture,TestCase):
         super().setUpClass();cls.prepare_dispatch()
         root=Path(cls.storage.name)
         (root/'expected.hex').write_bytes(b'00 01 AA FF\n');(root/'actual.hex').write_bytes(b'00 01 AA FF\n')
-        cls.native=run_can(cls.version.manifest,root/'expected.hex',root/'actual.hex',cls.wheel,root/'run',parameters={'header_bytes':0},limits=Limits())
+        cls.native=run_can(cls.version.manifest,root/'expected.hex',root/'actual.hex',cls.wheel,root/'run',parameters={'header_bytes':0},limits=cls.runner_limits)
         if cls.native['outcome']!='PASS':raise AssertionError(cls.native)
         cls.output_bytes={'run/'+p.name:p.read_bytes() for p in (root/'run').iterdir() if p.is_file()}
 

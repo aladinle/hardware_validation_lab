@@ -1,0 +1,87 @@
+name: M4 PostgreSQL and simulator
+
+on:
+  push:
+    branches: [main, 'features/**']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      demonstrate_failure:
+        description: Mark the run failed after verifying the missing-byte result and linked fix
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: lab_ci
+          POSTGRES_PASSWORD: disposable-ci-only
+          POSTGRES_DB: hardware_lab_ci
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      LAB_DB: postgres
+      LAB_LOCAL_DEV: '1'
+      LAB_SIMULATOR_DISPATCH: '0'
+      PGDATABASE: hardware_lab_ci
+      PGUSER: lab_ci
+      PGPASSWORD: disposable-ci-only
+      PGHOST: 127.0.0.1
+      PGPORT: ${{ job.services.postgres.ports[5432] }}
+      PGCONNECT_TIMEOUT: '5'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Install and build
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.lock
+          mkdir -p artifacts/platform .local
+          .venv/bin/python -m build --no-isolation --sdist-extract-dir .local/build-source
+          .venv/bin/python -m pip install --no-index --no-deps dist/*.whl
+          echo "LAB_SECRET_KEY=$(.venv/bin/python -c 'import secrets; print(secrets.token_urlsafe(50))')" >> "$GITHUB_ENV"
+          set -- "$GITHUB_WORKSPACE"/dist/*.whl
+          echo "LAB_B2_REVIEW_WHEEL=$1" >> "$GITHUB_ENV"
+      - name: Verify schema, dependencies and code
+        run: |
+          .venv/bin/python web/manage.py migrate --noinput
+          .venv/bin/python web/manage.py check
+          .venv/bin/python web/manage.py makemigrations --check --dry-run
+          .venv/bin/python web/manage.py migrate --check
+          .venv/bin/python -m pip check
+          .venv/bin/ruff check web contracts agent workloads lab_ci tests
+      - name: PostgreSQL regression
+        run: .venv/bin/python web/manage.py test lab -v 2 --noinput > artifacts/platform/tests.log 2>&1
+      - name: Verify installed CLI over real HTTP
+        run: .venv/bin/python tests/m4_ci_review.py --wheel "$LAB_B2_REVIEW_WHEEL" --output artifacts/simulator
+      - name: Demonstrate evaluated failure
+        if: ${{ inputs.demonstrate_failure || contains(github.event.head_commit.message, '[m4-fail]') }}
+        run: |
+          .venv/bin/python -c 'import json,sys; from pathlib import Path; proof=json.loads(Path("artifacts/simulator/verification.json").read_text()); sys.exit(proof["failed_cli_exit"])'
+      - name: Publish reports and packages
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: m4-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            artifacts/
+            dist/
+          if-no-files-found: error
+          retention-days: 7

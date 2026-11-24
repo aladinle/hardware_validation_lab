@@ -1,7 +1,9 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView, LogoutView, PasswordResetConfirmView, PasswordResetView
+from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -158,13 +160,14 @@ def project(request, project_id, section="overview"):
             ctx.update(active_count=active.count(), result_count=results.count(), jobs=active[:5], recent_results=results[:5])
         else:
             ctx["jobs"] = history[:50]
-    if ctx["is_manager"]:
-        ctx["members"] = Membership.objects.filter(project=ctx["project"]).select_related("user")
-        from django.db.models import Q
+    if section == "audit":
         event_filter = Q(project=ctx["project"])
         if request.user.is_superuser:
             event_filter |= Q(project=None)
-        ctx["events"] = AuditEvent.objects.filter(event_filter).select_related("actor").order_by("-created_at")[:100]
+        events = AuditEvent.objects.filter(event_filter).select_related("actor").order_by("-created_at", "-pk")
+        ctx["audit_page"] = Paginator(events, 25).get_page(request.GET.get("page"))
+    elif section == "users":
+        ctx["members"] = Membership.objects.filter(project=ctx["project"]).select_related("user")
         ctx["device_grants"] = DeviceGrant.objects.filter(membership__project=ctx["project"]).select_related("membership__user", "device")
         ctx["test_grants"] = TestGrant.objects.filter(membership__project=ctx["project"]).select_related("membership__user", "test")
     return render(request, "portal.html", ctx)

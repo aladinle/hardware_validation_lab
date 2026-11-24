@@ -38,5 +38,31 @@
 {% elif page == 'results' %}
 {% include 'report_history.html' %}
 {% elif page == 'users' %}<div class="overview-grid"><section class="card wide"><div class="card-head"><div><h2>Project members</h2><p>Roles apply only within {{ project.name }}. Changes take effect on the next request.</p></div></div><div class="record-list">{% for member in members %}<article class="member"><div><strong>{{ member.user.email }}</strong><p class="small muted">{% if member.user.is_superuser %}Platform administrator · {% endif %}{% if member.active and member.user.is_active %}Active{% else %}Inactive{% endif %}</p></div>{% if member.user_id != user.pk %}<form method="post" action="{% url 'change_member' project.pk member.pk %}">{% csrf_token %}<label for="role-{{ member.pk }}">Project role</label><select id="role-{{ member.pk }}" name="role">{% for value,label in roles %}<option value="{{ value }}" {% if value == member.role %}selected{% endif %}>{{ label }}</option>{% endfor %}</select><label class="check"><input type="checkbox" name="active" {% if member.active %}checked{% endif %}> Active membership</label><button>Save access</button></form>{% else %}<span class="tag">{{ role_label }} · You</span>{% endif %}<details><summary>Explicit resource grants</summary><p class="small muted">Simulator runs require a device grant, an approved version grant and current dispatch checks.</p><form method="post" action="{% url 'change_grant' project.pk member.pk %}">{% csrf_token %}<label for="kind-{{ member.pk }}">Resource type</label><select id="kind-{{ member.pk }}" name="kind"><option value="device">Device</option><option value="test">Test</option></select><label for="record-{{ member.pk }}">Project resource ID</label><input id="record-{{ member.pk }}" name="record" required><label class="check"><input type="checkbox" name="granted" checked> Grant access (uncheck to revoke)</label><button>Update grant</button></form></details></article>{% endfor %}</div></section><section class="card"><div class="card-head"><div><h2>Invite a member</h2><p>Single-use code · expires in 24 hours</p></div></div><form class="card-form" method="post" action="{% url 'create_invite' project.pk %}">{% csrf_token %}{{ invite_form.as_p }}<button class="primary">Create invitation</button></form></section><section class="card wide"><div class="card-head"><h2>Current explicit grants</h2></div><div class="record-list">{% for grant in device_grants %}<p>{{ grant.membership.user.email }} → Device: {{ grant.device.name }}</p>{% endfor %}{% for grant in test_grants %}<p>{{ grant.membership.user.email }} → Test: {{ grant.test.name }}</p>{% endfor %}{% if not device_grants and not test_grants %}<p class="muted">No explicit grants.</p>{% endif %}</div></section></div>
-{% elif page == 'audit' %}<section class="card"><div class="card-head"><div><h2>Security activity</h2><p>Latest 100 project events · Read-only for application users</p></div></div><div class="record-list">{% for event in events %}<article class="audit"><strong>{{ event.action }}</strong><span>{{ event.actor.email|default:'Local command' }}</span><time>{{ event.created_at|date:'M j, Y H:i T' }}</time><small>{{ event.target }}</small></article>{% empty %}<p class="muted">No project security events recorded.</p>{% endfor %}</div></section>{% endif %}
+{% elif page == 'audit' %}
+<section class="card">
+  <div class="card-head">
+    <div><h2>Security activity</h2><p>Newest first · Read-only for application users</p></div>
+    {% if audit_page.paginator.count %}
+      <p>Events {{ audit_page.start_index }}–{{ audit_page.end_index }} of {{ audit_page.paginator.count }}</p>
+    {% endif %}
+  </div>
+  <div class="record-list">
+    {% for event in audit_page %}
+      <article class="audit">
+        <strong>{{ event.action }}</strong>
+        <span>{{ event.actor.email|default:'Local command' }}</span>
+        <time datetime="{{ event.created_at|date:'c' }}">{{ event.created_at|date:'M j, Y H:i T' }}</time>
+        <small>{{ event.target }}</small>
+      </article>
+    {% empty %}<p class="muted">No project security events recorded.</p>{% endfor %}
+  </div>
+  {% if audit_page.has_other_pages %}
+    <nav class="card-form" aria-label="Audit log pages">
+      {% if audit_page.has_previous %}<a rel="prev" href="?page={{ audit_page.previous_page_number }}">Previous page</a> · {% endif %}
+      <span aria-current="page">Page {{ audit_page.number }} of {{ audit_page.paginator.num_pages }}</span>
+      {% if audit_page.has_next %} · <a rel="next" href="?page={{ audit_page.next_page_number }}">Next page</a>{% endif %}
+    </nav>
+  {% endif %}
+</section>
+{% endif %}
 {% endblock %}

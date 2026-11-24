@@ -1,3 +1,95 @@
+# M4 commit and M5 continuation authorization
+
+**2026-11-24.** The user confirmed that the repaired paired demo and the full isolated M4 HTTP review passed, then requested a local M4 commit and the start of M5. The local verification evidence below remains current. Hosted GitHub workflow execution and artifact publication are still open. The M5 continuation request starts equipment inventory and adapter preparation while retaining that M4 limitation.
+
+---
+
+# Local M4 demo recovery
+
+**2026-11-24.** The paired demo was blocked by an abandoned queued request and a completed PASS with four held reservations. The enrolled simulator credential had expired on November 17. Rotated it through the audited administrator service, retained the same agent and journal, sent fresh readiness, and released the acknowledged completed attempt through the normal simulator release service. Cancelled only the identified unallocated demo request. Earlier results remain available in history.
+
+Updated the private `.local/local-demo.py` helper to check connectivity before submission, report blocking job IDs including completed jobs with held leases, and refresh readiness immediately before release. `& .\.local\lab-local.ps1 demo` then passed the missing-byte FAIL, linked PASS, verified report/JUnit collection and HTTP portal checks. The final project check found zero held leases and zero pending jobs. Reports are in `.local/demo/f2be130c301d/` and the log is `.local/demo-recovery-20261124.log`.
+
+For a five-minute review, rerun the demo, open its printed comparison URL and inspect both downloaded reports. Three exercises are to explain why a completed result can retain reservations, why expired credentials require audited rotation, and why fresh journal proof is needed for release. The next action is the user's local demo review. Hosted M4 verification is still awaiting publication approval as described below.
+
+---
+
+# M4 GitHub verification branch
+
+**2026-11-24.** Prepared `features/m4-github-verification` for the existing GitHub repository. The manual workflow in `.github/workflows/m4.yml` builds the wheel, runs PostgreSQL regressions and invokes `tests/m4_ci_review.py` with the API, scheduler, installed CLI and simulator on the runner. It uploads reports and packages after failures. Private credentials and journals stay outside the artifact directory. Existing uncommitted Audit Log and GitLab preparation changes are preserved on this branch.
+
+The Windows PostgreSQL regression passed 210 tests in 100.103 seconds. Ubuntu WSL with Python 3.12 and PostgreSQL 16.15 ran 210 tests in 93.005 seconds, with 14 Windows-specific tests skipped. The initial Linux run exposed Windows platform and CPU throttle assumptions in the native evidence fixtures. Fixed those assumptions in `web/lab/test_dispatch.py`, `web/lab/test_evidence.py` and `web/lab/test_simulation.py`. The final retry fixture change also passed its focused Windows regression.
+
+The installed-wheel HTTP harness passed on Windows and Linux. It checked missing-byte FAIL at offset 3 and linked PASS, digest/JUnit collection, lost submit reply, deadline with four leases held, service isolation, token rotation and API outage behavior. Workflow YAML structure, Bash syntax, package builds, dependency checks and Ruff passed. The Linux test cluster was stopped cleanly after verification. Logs are `.local/m4-final-regression-20261124.log`, `.local/m4-ci-review-20261124c.log` and `.local/m4-linux-check.log`. The final Linux reports are in `.local/m4-linux-ci-reports/`.
+
+The branch is awaiting approval to commit and publish its current changes and run the hosted workflow. The repository instruction requires explicit authorization for commits and pushes. Hosted artifact publication and download verification remain the final M4 gate. The [GitHub run instructions](M4.md#github-actions-verification) describe the deliberate red workflow and subsequent green workflow, with independent FAIL/PASS report pairs. The [five-minute demo](M4.md#five-minute-walkthrough) and [three interview exercises](M4.md#three-optional-exercises) cover the expected outcomes and ownership checks.
+
+---
+
+# M4 hosted CI preparation
+
+**2026-11-10.** Connected the GitLab simulator job to the root pipeline in `.gitlab-ci.yml` and `examples/ci/gitlab-simulator.yml`. The package stage supplies the wheel to PostgreSQL platform verification and the protected manual simulator job. The simulator job installs the wheel and requests artifact upload even when the CLI exits 1. [Hosted verification instructions](M4.md#hosted-verification)
+
+Local checks passed for YAML structure, all three Bash scripts, package build, wheel installation and `hvl-ci --help` in an Ubuntu WSL virtual environment. The first PostgreSQL test launch timed out while the workspace cluster was offline. After restarting it, `& .\.local\lab-local.ps1 test` passed all 210 tests in 86.363 seconds. See `.local/m4-ci-postgres-2026-11-10.txt`.
+
+The next step is to select an authorized CI project and runner with access to an isolated simulator API. The configured origin is GitHub. Hosted pipeline execution and artifact publication are pending. Use the [five-minute M4 walkthrough](M4.md#five-minute-walkthrough) and [three review exercises](M4.md#three-optional-exercises) for the local demonstration.
+
+---
+
+# Audit Log paging
+
+**2026-11-10.** The project Audit Log shows 25 events per page and lets administrators browse beyond the former 100-event limit. The view sorts by newest timestamp and uses the event ID to break ties. Project administrators see events for their own project. Platform administrators can also see platform events. New events can shift the page boundaries as they arrive.
+
+Changed `web/lab/views.py`, `web/templates/portal.html` and `web/lab/tests.py`. The PostgreSQL portal test suite passed all 39 tests, including an event beyond the old limit, tied timestamps and access checks. Django system checks and Ruff passed. After restarting the local portal, signed-in HTTP requests verified the forward and back links and row counts against 75 visible events. No browser viewport check was run.
+
+For a five-minute walkthrough, refresh **Audit Log**, note the event range, select **Next page**, then use **Previous page** to return. Try an invalid page number and confirm it returns to page 1. Three interview exercises are to explain why scope is applied before counting, why event ID breaks timestamp ties, and how new entries can shift offset page boundaries. The next action is to review the paging in the local portal.
+
+---
+
+# D: checkout — PostgreSQL and local simulator handoff
+
+**2026-11-09.** Provisioned a fresh PostgreSQL 18.1 database `hardware_lab_local` in the D: checkout's dedicated `.local/m2a-pg` cluster. PostgreSQL listens on `127.0.0.1:55449` with SCRAM; the Django portal listens on `127.0.0.1:8765`. The earlier checkout and its databases were left intact. Local runtime files are Git-ignored; the workspace's `.local` directory grants access to the Windows account, SYSTEM and administrators only.
+
+| Check | Actual result |
+| --- | --- |
+| Setup and schema | Verified the authenticated PostgreSQL connection and loopback address; applied all migrations through lab 0014. Migration drift, pending migration and Django checks passed. |
+| Regression | `& .\.local\lab-local.ps1 test` passed 209 tests in 89.202 seconds against PostgreSQL in a separate Django test database. The first run inherited dispatch enabled and failed the dispatch-off assertion; the launcher now sets dispatch off for tests. See `.local/postgres-tests-final.txt`. |
+| Dependencies | Created a fresh project venv, reused the exact locked dependencies from the earlier local checkout after PyPI TLS verification failed, built and installed the 0.8.0 wheel and passed `pip check` and Ruff. TLS verification and system trust were unchanged. |
+| Live simulator | The installed CLI, scheduler and Windows agent produced missing-byte FAIL (exit 1, normalized offset 3) and linked PASS (exit 0). Collection verified report sizes and digests; both runs produced JSON, JUnit and human summaries. Audited release freed the leases after acknowledged idle proof. Private results are under `.local/demo/04150ff71e5d/`. |
+| Portal | Live same-origin sign-in, authenticated comparison, static CSS, private cache headers and POST logout passed; null-Origin logout was rejected. No new browser viewport or phone review was performed. |
+
+Only this status document changed in Git. The machine setup added `.venv`, the local cluster, wheel, logs, simulator state, login and evidence under `.local`, and the private helpers `.local/lab-local.ps1` and `.local/local-demo.py`. The initial CI principal owned by the platform superuser could submit but received 404 on job read; its completed evidence was preserved, its allocation released through the normal workflow, and its token revoked. The working CI principal belongs to a separate project Operator with explicit grants and no interactive password.
+
+## Five-minute local walkthrough
+
+1. Open the [local portal](http://127.0.0.1:8765/login/) in a regular browser and sign in using `.local/demo/login.json`. Open **Local CAN Simulator → Results**. The exact comparison URL for the measured pair is in `.local/demo/04150ff71e5d/links.json`.
+2. Open the failure and download its JSON report. Compare it with the linked PASS. The same run's `missing/junit.xml` and `fixed/junit.xml` are in the local evidence directory.
+3. From the project root, run `& .\.local\lab-local.ps1 demo` for a fresh pair. It starts the bounded CLI, scheduler and agent operations, checks both reports and prints a new comparison URL. Run it when there are no pending jobs. A continuous scheduler or poller is not left running.
+4. To queue a portal job yourself, choose the approved synthetic CAN version, the CAN fixture simulator, `expected-header.hex`, and either `actual-missing.hex` or `actual-pass.hex`. After queuing one job, run:
+
+   ```powershell
+   & .\.local\lab-local.ps1 poll
+   & .\.local\lab-local.ps1 manage -ManageArgs @('scheduler', '--confirm-simulated')
+   & .\.local\lab-local.ps1 poll
+   ```
+
+   After a clean, acknowledged run, release it before reusing the station. Replace `JOB_ID` with the ID in the job URL:
+
+   ```powershell
+   & .\.local\lab-local.ps1 poll
+   & .\.local\lab-local.ps1 manage -ManageArgs @('simulator', 'release', '--actor', 'lab-admin@localhost.test', '--job', 'JOB_ID', '--confirm-simulated')
+   ```
+
+To restart after a reboot, run `& .\scripts\postgres-local.ps1 -Action start -Port 55449` if the workspace cluster is stopped, then `& .\.local\lab-local.ps1 serve` in a separate PowerShell window. [Readiness](http://127.0.0.1:8765/ready/) checks the connection and migration state.
+
+Three interview exercises: explain why the fix gets a new key and links to the original job; show how JUnit distinguishes a measured missing byte from an infrastructure error; explain why simulator reuse requires acknowledged completion and fresh idle proof.
+
+## Next gate
+
+Hosted M4 verification still needs an explicitly authorized CI runner/environment to run the FAIL/fix PASS pipeline and publish its artifacts. M5 has not started. Ubuntu on WSL2 is available and reports systemd as PID 1, which is a prerequisite check only. Windows listed no removable volume in the read-only check; no physical adapter or writable test target was verified. After the hosted gate is resolved and M5 is explicitly requested, identify one owned device and a dedicated test directory for the first bounded adapter, then verify actual Linux service recovery. Secure LAN and physical phone testing remain separately authorized.
+
+---
+
 # M4 local CI and reporting review
 
 **2026-11-09.** M3C was merged into local main as `2d53455` from feature commit `12056ad`. The user approved merging the local M4 implementation from `features/m4-ci-reporting` and cloning the repository to drive D. The checks below are from the implementation review.

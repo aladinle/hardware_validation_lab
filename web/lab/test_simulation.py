@@ -83,7 +83,7 @@ class CancellationTests(DispatchFixture,TestCase):
 
     def test_readiness_identity_and_permissions_reject_untrusted_or_stale(self):
         payload={'schema_version':1,'journal_id':str(self.agent.journal_id),'package_sha256':self.poll_payload['package_sha256'],
-            'platform':'Windows','python_version':'3.11.4','free_bytes':128*1024*1024,'dependencies_ready':True,'idle_safe':True,
+            'platform':self.native_platform,'python_version':'3.11.4','free_bytes':128*1024*1024,'dependencies_ready':True,'idle_safe':True,
             'completed_execution_id':None,'completion_sha256':None,'acknowledged':False}
         self.assertEqual(self.api('readiness',payload).status_code,200)
         self.assertEqual(self.api('readiness',{**payload,'journal_id':str(uuid4())}).status_code,409)
@@ -122,13 +122,12 @@ class ReleaseTests(DispatchFixture,TestCase):
         import tempfile
         from pathlib import Path
         from agent.runner import run_can
-        from contracts.runner_v1 import Limits
         cls.storage=tempfile.TemporaryDirectory(prefix='b7-release-')
         cls.config=override_settings(ARTIFACT_ROOT=Path(cls.storage.name)/'inputs');cls.config.enable()
         super().setUpClass();cls.prepare_dispatch()
         root=Path(cls.storage.name)
         for name in ('expected','actual'):(root/(name+'.hex')).write_bytes(b'00 01 AA FF\n')
-        cls.native=run_can(cls.version.manifest,root/'expected.hex',root/'actual.hex',cls.wheel,root/'run',parameters={'header_bytes':0},limits=Limits())
+        cls.native=run_can(cls.version.manifest,root/'expected.hex',root/'actual.hex',cls.wheel,root/'run',parameters={'header_bytes':0},limits=cls.runner_limits)
         if cls.native['outcome']!='PASS':raise AssertionError(cls.native)
         cls.output_bytes={'run/'+p.name:p.read_bytes() for p in (root/'run').iterdir() if p.is_file()}
 
@@ -169,7 +168,7 @@ class ReleaseTests(DispatchFixture,TestCase):
         folder = root / 'retry-crash'
         SimulatorState.objects.filter(device=self.device).update(scenario='worker_crash')
         self.native = run_can(self.version.manifest, root / 'expected.hex', root / 'actual.hex',
-                              self.wheel, folder, parameters={'header_bytes': 0},
+                              self.wheel, folder, parameters={'header_bytes': 0}, limits=self.runner_limits,
                               simulation={'scenario': 'worker_crash', 'journal_id': str(self.agent.journal_id)})
         self.assertEqual((self.native['outcome'], self.native['reason']), ('ERROR', 'CHILD_EXIT'))
         self.output_bytes = {'run/' + file.name: file.read_bytes() for file in folder.iterdir() if file.is_file()}
@@ -211,7 +210,7 @@ class ReleaseTests(DispatchFixture,TestCase):
             release(Actor(self.admin.pk), self.job.pk)
         self.agent.refresh_from_db()
         observed = {
-            **self.agent.readiness, 'schema_version': 1, 'platform': 'Windows', 'python_version': '3.11.4',
+            **self.agent.readiness, 'schema_version': 1, 'platform': self.native_platform, 'python_version': '3.11.4',
             'completed_execution_id': str(self.attempt.pk), 'completion_sha256': self.value, 'acknowledged': False,
         }
         self.assertEqual(self.api('readiness', observed).status_code, 200)
@@ -297,12 +296,11 @@ class ReleaseConcurrencyTests(DispatchFixture,TransactionTestCase):
         import tempfile
         from pathlib import Path
         from agent.runner import run_can
-        from contracts.runner_v1 import Limits
         self.storage=tempfile.TemporaryDirectory(prefix='b7-release-concurrent-');type(self).storage=self.storage
         self.config=override_settings(ARTIFACT_ROOT=Path(self.storage.name)/'inputs');self.config.enable();self.prepare_dispatch()
         root=Path(self.storage.name)
         for name in ('expected','actual'):(root/(name+'.hex')).write_bytes(b'00 01 AA FF\n')
-        self.native=run_can(self.version.manifest,root/'expected.hex',root/'actual.hex',self.wheel,root/'run',parameters={'header_bytes':0},limits=Limits())
+        self.native=run_can(self.version.manifest,root/'expected.hex',root/'actual.hex',self.wheel,root/'run',parameters={'header_bytes':0},limits=self.runner_limits)
         self.assertEqual(self.native['outcome'],'PASS')
         self.output_bytes={'run/'+p.name:p.read_bytes() for p in (root/'run').iterdir() if p.is_file()}
 

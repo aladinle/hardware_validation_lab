@@ -290,9 +290,38 @@ class PortalTests(TestCase):
 
     def test_audit_is_read_only_and_project_scoped(self):
         AuditEvent.objects.create(project=self.b, actor=self.foreign_user, action="foreign.secret")
+        AuditEvent.objects.create(action="platform.security")
         self.sign_in(Role.ADMIN)
-        self.assertNotContains(self.client.get(self.url("audit")), "foreign.secret")
+        response = self.client.get(self.url("audit"), {"page": 2})
+        self.assertNotContains(response, "foreign.secret")
+        self.assertNotContains(response, "platform.security")
         self.assertEqual(self.client.post(self.url("audit"), {"action": "overwrite"}).status_code, 405)
+        self.sign_in(Role.VIEWER)
+        self.assertEqual(self.client.get(self.url("audit"), {"page": 2}).status_code, 404)
+        self.client.force_login(self.platform)
+        response = self.client.get(self.url("audit"))
+        self.assertContains(response, "platform.security")
+        self.assertNotContains(response, "foreign.secret")
+
+    def test_audit_paging_reaches_events_beyond_the_old_limit(self):
+        events = AuditEvent.objects.bulk_create(
+            [AuditEvent(project=self.a, action=f"activity.{number}") for number in range(101)]
+        )
+        AuditEvent.objects.filter(project=self.a).update(created_at=timezone.now())
+        self.sign_in(Role.ADMIN)
+        url = self.url("audit")
+
+        first = self.client.get(url)
+        self.assertContains(first, "Page 1 of 5")
+        self.assertContains(first, 'href="?page=2"')
+        self.assertEqual([event.pk for event in first.context["audit_page"]], [event.pk for event in reversed(events[-25:])])
+
+        last = self.client.get(url, {"page": 5})
+        self.assertContains(last, "Page 5 of 5")
+        self.assertContains(last, 'href="?page=4"')
+        self.assertEqual([event.pk for event in last.context["audit_page"]], [events[0].pk])
+        self.assertEqual(self.client.get(url, {"page": "invalid"}).context["audit_page"].number, 1)
+        self.assertEqual(self.client.get(url, {"page": 99}).context["audit_page"].number, 5)
 
     def test_catalog_never_claims_execution_or_connection(self):
         self.sign_in(Role.ADMIN)

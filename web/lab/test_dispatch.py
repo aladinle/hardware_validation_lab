@@ -5,6 +5,7 @@ from datetime import timedelta
 import hashlib
 import json
 import os
+import platform
 from pathlib import Path
 import subprocess
 import sys
@@ -26,6 +27,7 @@ from agent.journal import initialize
 from agent.poller import bind
 from contracts.dispatch_v1 import poll_reply
 from contracts.journal_v1 import parse_delivery
+from contracts.runner_v1 import Limits
 from contracts.v1 import ContractError
 from .agent_services import create_agent, enroll, manage_agent
 from .dispatch import claim, configure, guard, input_bytes, poll, receipt, schedule_once, token_for
@@ -40,6 +42,8 @@ class DispatchFixture(Fixture):
     @classmethod
     def prepare_dispatch(cls):
         cls.prepare()
+        cls.native_platform = platform.system()
+        cls.runner_limits = Limits(cpu_percent=100 if cls.native_platform == 'Linux' else 50)
         cls.wheel=Path(cls.storage.name)/'fixture.whl';matching_fixture_wheel(cls.wheel)
         cls.old_version=cls.version
         cls.version=publish(Actor(cls.admin.pk),cls.project.pk,cls.definition.pk,workload_wheel=cls.wheel)
@@ -47,7 +51,7 @@ class DispatchFixture(Fixture):
         version_grant(Actor(cls.admin.pk),cls.project.pk,cls.member.pk,cls.version.pk,True)
         cls.payload['items'][0]['version_id']=str(cls.version.pk)
         cls.agent,ticket=create_agent(Actor(cls.admin.pk),cls.project.pk,'Synthetic receiver',[str(cls.device.pk)])
-        cls.credential=enroll(cls.agent.pk,ticket['token'],{'schema_version':1,'agent_version':'0.2.0','platform':'Windows','device_ids':ticket['device_ids']})
+        cls.credential=enroll(cls.agent.pk,ticket['token'],{'schema_version':1,'agent_version':'0.2.0','platform':cls.native_platform,'device_ids':ticket['device_ids']})
         configure(Actor(cls.admin.pk),cls.project.pk,cls.agent.pk,cls.device.pk,cls.version.pk,cls.wheel,'shared-station')
         from .models import SimulatorState
         SimulatorState.objects.filter(device=cls.device).update(attached=True)
@@ -55,7 +59,7 @@ class DispatchFixture(Fixture):
         cls.agent.readiness={'idle_safe':True,'dependencies_ready':True,'free_bytes':128*1024*1024,
             'package_sha256':cls.version.manifest['plugin_package_sha256'],'journal_id':str(cls.agent.journal_id)}
         cls.agent.save(update_fields=['journal_id','readiness','readiness_at'])
-        cls.poll_payload={'schema_version':1,'package_sha256':cls.version.manifest['plugin_package_sha256'],'device_ids':ticket['device_ids'],'platform':'Windows'}
+        cls.poll_payload={'schema_version':1,'package_sha256':cls.version.manifest['plugin_package_sha256'],'device_ids':ticket['device_ids'],'platform':cls.native_platform}
 
     def api(self,action,payload,token=None):
         return self.client.post(f'/api/v1/agents/{self.agent.pk}/{action}',json.dumps(payload),content_type='application/json',

@@ -1,19 +1,25 @@
-# Optional local include for an authorized GitLab simulator pipeline.
+# Included by .gitlab-ci.yml and disabled until explicitly enabled.
 simulator_can:
-  stage: verify
+  stage: simulator
   tags: [hvl-simulator]
-  services: []
+  dependencies: [package]
+  environment:
+    name: simulator-ci
+    action: verify
   variables:
     LAB_CI_ACTUAL_FILE: examples/can/actual-missing.hex
   resource_group: "simulator-$LAB_CI_DEVICE_ID"
   rules:
     - if: '$LAB_CI_SIMULATOR_ENABLED == "1" && $CI_COMMIT_REF_PROTECTED == "true"'
       when: manual
+      allow_failure: false
     - when: never
   script:
     - mkdir -p artifacts
+    - python -m venv .local/ci-cli
+    - .local/ci-cli/bin/python -m pip install --no-index --no-deps dist/*.whl
     - |
-      set -- python -m lab_ci run \
+      set -- .local/ci-cli/bin/hvl-ci run \
         --project "$LAB_CI_PROJECT_ID" --version "$LAB_CI_VERSION_ID" --device "$LAB_CI_DEVICE_ID" \
         --expected examples/can/expected-header.hex \
         --actual "$LAB_CI_ACTUAL_FILE" --header-bytes 2 \

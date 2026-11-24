@@ -1,29 +1,36 @@
-image: python:3.11-slim
+include:
+  - local: /examples/ci/gitlab-simulator.yml
 
-services:
-  - name: postgres:16
-    alias: postgres
+default:
+  image: python:3.11-slim
 
-variables:
-  POSTGRES_DB: hardware_lab_ci
-  POSTGRES_USER: lab_ci
-  POSTGRES_PASSWORD: $LAB_CI_POSTGRES_PASSWORD
-  LAB_LOCAL_DEV: "1"
-  LAB_DB: postgres
-  LAB_SECRET_KEY: $LAB_CI_SECRET_KEY
-  PGDATABASE: hardware_lab_ci
-  PGUSER: lab_ci
-  PGPASSWORD: $LAB_CI_POSTGRES_PASSWORD
-  PGHOST: postgres
-  PGPORT: "5432"
-
-stages: [verify, package]
+stages: [package, verify, simulator]
 
 verify:
   stage: verify
+  dependencies: [package]
+  services:
+    - name: postgres:16
+      alias: postgres
+  variables:
+    POSTGRES_DB: hardware_lab_ci
+    POSTGRES_USER: lab_ci
+    POSTGRES_PASSWORD: $LAB_CI_POSTGRES_PASSWORD
+    LAB_LOCAL_DEV: "1"
+    LAB_DB: postgres
+    LAB_SECRET_KEY: $LAB_CI_SECRET_KEY
+    PGDATABASE: hardware_lab_ci
+    PGUSER: lab_ci
+    PGPASSWORD: $LAB_CI_POSTGRES_PASSWORD
+    PGHOST: postgres
+    PGPORT: "5432"
   script:
     - pip install -r requirements.lock
     - mkdir -p .local/ci-results
+    - set -- "$CI_PROJECT_DIR"/dist/*.whl
+    - test "$#" -eq 1
+    - test -f "$1"
+    - export LAB_B2_REVIEW_WHEEL="$1"
     - python web/manage.py migrate --noinput
     - python web/manage.py check
     - python web/manage.py makemigrations --check --dry-run
@@ -43,4 +50,3 @@ package:
     paths: [dist/]
 
 # Configure masked LAB_CI_POSTGRES_PASSWORD and LAB_CI_SECRET_KEY outside Git.
-# No physical runner jobs or real lab credentials are configured in M2A.
