@@ -1,3 +1,15 @@
+# M5 bounded directory storage checkpoint
+
+**2026-11-24.** At the user's request, committed all then-current project changes as `251299d` and started `features/m5-bounded-storage`. Implemented `scripts/storage_check.py` and `scripts/windows_storage.py` for the next M5 task. Selected and initialized a new dedicated `.local/m5-storage` directory on D: for the local review.
+
+Actual CLI runs wrote, flushed, read and verified 1 MiB and 16 MiB files. Both reported PASS, matching SHA-256 and complete owned-file cleanup. A 17 MiB request returned exit 2. The directory retained only its original initialization marker. Proof is `.local/m5-storage-proof-20261124/`.
+
+The nineteen focused Windows tests passed in 2.205 seconds. They cover native checksums, cancellation/deadline cleanup, collisions, low/changing free space, copied marker rejection, corrupt-read and cleanup fault injections, parallel runs, actual worker termination, directory rename prevention and a real junction. The initial metadata-only directory handle allowed rename; the final implementation pins every ancestor with read access and denies write/delete sharing. Junction creation required running the tests outside the executor filesystem sandbox. Linux passed four policy tests and explicitly skipped fifteen Windows tests. Logs are `.local/m5-storage-tests.log` and `.local/m5-storage-linux-tests.log`. Ruff and whitespace checks passed. Django regressions were not rerun for these standalone scripts.
+
+Changed the two storage scripts, `tests/test_storage_check.py`, the prepared CI test command, workflow context and M5/coverage documentation. The next task is to register the selected directory with explicit grants and native-agent resource ownership before portal execution. Physical unplug/replug, other drivers/filesystems, Linux services, overnight measurements, network and phone operation remain unverified. Hosted M4 verification remains open. [Five-minute storage review and three exercises](M5.md#second-checkpoint--bounded-directory-storage)
+
+---
+
 # M5 native inventory checkpoint
 
 **2026-11-24.** Committed the reviewed M4 changes as `1a1ad76` on `features/m4-github-verification` and started `features/m5-native-inventory`. M4 hosted workflow execution and artifact download verification remain open. M5 begins with the read-only native Windows inventory in `scripts/windows_inventory.py`.
