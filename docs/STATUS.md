@@ -1,3 +1,13 @@
+# M5 native inventory checkpoint
+
+**2026-11-24.** Committed the reviewed M4 changes as `1a1ad76` on `features/m4-github-verification` and started `features/m5-native-inventory`. M4 hosted workflow execution and artifact download verification remain open. M5 begins with the read-only native Windows inventory in `scripts/windows_inventory.py`.
+
+Two actual probes observed fixed C: and D: volumes with stable GUID-derived identities, filesystem capacity and available space. Both returned `hardware_readiness=NOT_EVALUATED`. Four focused tests passed on Windows and Ubuntu WSL, covering identity normalization, invalid identity inputs, unsupported platforms and the ten-second deadline. The Linux CLI returned `UNSUPPORTED`. Ruff and Git whitespace checks passed. Snapshot evidence is `.local/m5-inventory-first.json`, `.local/m5-inventory-second.json` and `.local/m5-linux-inventory.json`. Django regressions were not rerun for this standalone tool.
+
+Changed the inventory script and its focused tests, added `docs/M5.md`, linked it from PLAN, updated T09 coverage and active workflow context, and added the focused tests to the prepared CI workflow. The existing approved workload modules retain their M4 identities. The next task is to select the volume and dedicated directory for a bounded storage adapter. Registration, physical readiness, unplug/replug, real network checks, services, overnight measurements and secure physical phone review remain to be implemented and verified. [Five-minute M5 review and three exercises](M5.md#five-minute-review)
+
+---
+
 # M4 commit and M5 continuation authorization
 
 **2026-11-24.** The user confirmed that the repaired paired demo and the full isolated M4 HTTP review passed, then requested a local M4 commit and the start of M5. The local verification evidence below remains current. Hosted GitHub workflow execution and artifact publication are still open. The M5 continuation request starts equipment inventory and adapter preparation while retaining that M4 limitation.

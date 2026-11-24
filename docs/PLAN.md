@@ -116,6 +116,8 @@ Add authorized paginated history/comparison by device/firmware/software/test ver
 
 ### M5 - real adapters, Unix services and secure phone operation
 
+The [M5 inventory checkpoint and remaining work](M5.md) track the authorized continuation and actual equipment evidence.
+
 Inventory owned equipment and choose one compatible non-destructive path; buy nothing. Native discovery/identity/readiness, fixed allowlisted read-only Windows inventory, stable reconnect upsert and registration. No assumed WSL/container USB. Retain directory storage integrity and configured local network health; serial smoke is additional only with owned drivers/equipment. Physical CAN capture needs its own real adapter; a filesystem test is not raw SSD qualification.
 
 Storage writes only bounded uniquely owned temporary files in an approved dedicated contained directory, reads/checksums, records detected capacity and enforces free-space/size/duration. Reject symlink/reparse escapes and existing-file collisions; cleanup only owned files. No raw disks/format/partition/unmount/existing overwrite/whole-drive stress. Network tests use preconfigured local endpoints and bounded traffic, not arbitrary remote targets. Automatic attach execution is opt-in, registered/ready/approved/authorized/resource-limited; unknown/replugged devices require readiness.

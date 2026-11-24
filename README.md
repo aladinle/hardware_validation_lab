@@ -4,6 +4,8 @@ Independent hardware validation infrastructure portfolio. The Django portal incl
 
 The [unified roadmap](docs/PLAN.md) and [requirements checklist](docs/REQUIREMENTS.md) map requirements to evidence. See [current checkpoint](docs/STATUS.md), [M2A](docs/M2A.md), [identity](docs/M2B_1.md), [CAN comparison](docs/M2B_2.md), [runner](docs/M2B_3.md), [journal](docs/M2B_4.md), [assignment](docs/M2B_5.md), [results/evidence](docs/M2B_6.md) and [M2B.7 setup/test steps](docs/M2B_7.md). M2B.8 is merged into local main. See [M2B.8 setup and demo](docs/M2B_8.md). Distributed recovery remains M3.
 
+M5 has started with a [native Windows inventory command and review guide](docs/M5.md). See [STATUS](docs/STATUS.md) for the local M4 commit and outstanding hosted CI evidence.
+
 ## Windows quick start (SQLite)
 
 Prerequisites: Python 3.11+ compatible with Django 5.2, Git, PowerShell. This checkout was tested with Python 3.11.4; update the interpreter to a maintained patch before deployment. No privileged installation is automated.

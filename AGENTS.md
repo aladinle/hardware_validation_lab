@@ -3,7 +3,7 @@
 Read this file and docs/STATUS.md before continuation; then docs/PLAN.md and relevant implementation.
 
 - Canonical roadmap: docs/PLAN.md, reconciled 2026-11-03; docs/REQUIREMENTS.md is its coverage/evidence checklist. Original/PDF milestone numbers are historical; use PLAN's crosswalk.
-- Active scope: M4 CI client and reporting merged into local main. Read docs/M4.md and STATUS. Hosted CI verification remains open.
+- Active scope: M4 local verification committed as 1a1ad76. Hosted CI verification remains open. M5 continuation is authorized and its first native inventory checkpoint is on features/m5-native-inventory. Read docs/M4.md, docs/M5.md and STATUS.
 - M5 requires a separate continuation request.
 - Preserve work and inspect Git status first. The user authorized the M4 local merge and clone to D:\Self Projects\Hardware Validation Lab. Use features/ for feature branches. No automatic commits/pushes/merges/publication/external accounts/spending/host security changes.
 - No additional agents unless the user requests them. GitHub origin: https://github.com/aladinle/hardware_validation_lab.git. Use verified TLS; per-command Windows schannel works without changing host trust settings.
