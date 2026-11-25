@@ -1,5 +1,6 @@
 """Bounded Windows directory storage verification with owned-handle cleanup."""
 import argparse
+from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -42,6 +43,21 @@ def initialize_directory(directory):
                 "volume_id": volume["volume_id"], "hardware_readiness": "NOT_EVALUATED"}
 
 
+@contextmanager
+def validated_marker(storage, root, volume):
+    with storage.file(str(Path(root) / MARKER)) as handle:
+        if not 0 < storage.size(handle) <= 4096:
+            raise StorageRejected("The dedicated-directory marker is invalid.")
+        raw = storage.read(handle, 4096)
+        marker = json.loads(raw)
+        if (not isinstance(marker, dict) or marker.get("schema_version") != 1
+                or not isinstance(marker.get("directory"), str)
+                or ntpath.normcase(marker["directory"]) != ntpath.normcase(root)
+                or marker.get("volume_id") != volume["volume_id"]):
+            raise StorageRejected("Directory or volume identity differs from initialization.")
+        yield raw
+
+
 def check_storage(directory, size_bytes=MIB, timeout=10, cancel=None):
     validate_limits(size_bytes, timeout)
     directory = directory_path(directory)
@@ -70,15 +86,7 @@ def check_storage(directory, size_bytes=MIB, timeout=10, cancel=None):
             volume = storage.volume(root)
             report.update(volume)
             report["capacity_scope"] = "filesystem_space_available_to_caller"
-            with storage.file(str(Path(root) / MARKER)) as marker_handle:
-                if not 0 < storage.size(marker_handle) <= 4096:
-                    raise StorageRejected("The dedicated-directory marker is invalid.")
-                marker = json.loads(storage.read(marker_handle, 4096))
-                if (not isinstance(marker, dict) or marker.get("schema_version") != 1
-                        or not isinstance(marker.get("directory"), str)
-                        or ntpath.normcase(marker["directory"]) != ntpath.normcase(root)
-                        or marker.get("volume_id") != volume["volume_id"]):
-                    raise StorageRejected("Directory or volume identity differs from initialization.")
+            with validated_marker(storage, root, volume):
                 if volume["available_bytes"] < MIN_FREE_BYTES + size_bytes:
                     raise StorageRejected("Insufficient free space for the bounded test and reserve.")
                 interrupted()

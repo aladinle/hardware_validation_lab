@@ -1,3 +1,24 @@
+# M5 directory registration checkpoint
+
+**2026-11-24.** The user confirmed verification passed and requested a commit followed by the next unit. Committed bounded native storage checks as `1a60b39`, then started `features/m5-directory-registration`. No push, merge or hosted CI run was performed. The current registration unit remains uncommitted for review.
+
+Implemented actual-device directory registration, scoped read access, audited administrator controls, a shared volume resource identity, immutable observations and a separate native-agent observation endpoint. Added migration `0015_storage_directory_registration` and applied it to the local PostgreSQL database. Added the Devices link and directory page, a read-only Windows CLI and a trusted local enrollment/bootstrap command. The bootstrap's private-export failure test verifies database rollback. Existing approved simulator package modules were left unchanged.
+
+Registered the actual D: directory `.local/m5-storage` as **D directory review**, registration `a978e590-d7af-4fcb-a5f2-74c61a6272a1`, using a separate enrolled native agent. Private state is `.local/m5-directory-enrollment/`. An actual native marker/volume probe was accepted by the backend. Signed-in HTTP checks verified portal OBSERVED, idempotent registration, cookie-only agent rejection, disabled observation rejection and fresh observation after re-enable. Evidence is `.local/m5-directory-http-proof.json`. Restarted the local portal to load the new code after checking there were no reserved/running jobs.
+
+Validation actually run:
+
+- `& .\.local\lab-local.ps1 test`: **224 PostgreSQL tests passed**, 67.998 seconds, including a freshly migrated test database, concurrent registration, permissions, CSRF, immutable identity and replay checks. Log `.local/m5-directory-regression.log`.
+- `manage test lab.test_storage_directories --noinput`: **14 passed**, 0.705 seconds, after the final Devices label assertion.
+- Native `unittest` discovery: **19 storage tests passed**, 2.201 seconds, and **4 inventory tests passed**. Logs `.local/m5-directory-storage-tests.log` and `.local/m5-directory-inventory-tests.log`. Junction test ran outside the executor filesystem sandbox.
+- `makemigrations --check --dry-run`, `migrate --check`, Django system checks, `pip check`, Ruff over web/scripts/tests and Git whitespace checks passed.
+
+Changed the storage marker helper, added the observation script, backend models/services/API/portal/migration/bootstrap/tests, updated URLs, Devices labels/navigation, CSS and the storage template, and reconciled workflow/coverage/M5 documentation. This is registration and read-only observation only: `hardware_readiness=NOT_EVALUATED`, `execution_available=false`. No physical scheduler assignment, readiness/reconnect proof, unplug test, Linux service recovery, overnight measurement or browser/phone viewport check is claimed. Hosted M4 verification remains open.
+
+Next exact action after review is to integrate a bounded native workload with explicit readiness policy, durable attempts, volume leases, cancellation and evidence, retaining quarantine on uncertain termination. [Five-minute directory demo and three interview exercises](M5.md#third-checkpoint--directory-registration-and-agent-observation)
+
+---
+
 # M5 bounded directory storage checkpoint
 
 **2026-11-24.** At the user's request, committed all then-current project changes as `251299d` and started `features/m5-bounded-storage`. Implemented `scripts/storage_check.py` and `scripts/windows_storage.py` for the next M5 task. Selected and initialized a new dedicated `.local/m5-storage` directory on D: for the local review.

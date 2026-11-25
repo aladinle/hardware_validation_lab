@@ -81,7 +81,7 @@ def executable_versions(user, project):
 
 def station_rows(devices):
     from .dispatch import agent_ready, slot_keys
-    from .models import AgentDevice, DispatchPolicy, Lease, Resource
+    from .models import AgentDevice, DispatchPolicy, Lease, Resource, StorageDirectory
     from .simulation import require_ready
     rows = []
     capacity = settings.SIMULATOR_WORKER_SLOTS
@@ -94,6 +94,8 @@ def station_rows(devices):
         policy = DispatchPolicy.objects.filter(device=device, enabled=True).select_related("agent", "version").first()
         if device.source != "simulated" or not device.enabled:
             label = "Disabled" if not device.enabled else "Catalog inventory · Not registered"
+            if device.enabled and device.source == "actual" and StorageDirectory.objects.filter(device=device, enabled=True).exists():
+                label = "Directory registered · Readiness not evaluated"
         elif policy is None or policy.agent.project_id != device.project_id or policy.version.definition.project_id != device.project_id:
             label = "Not registered for simulator dispatch"
         elif not settings.SIMULATOR_DISPATCH or connection.vendor != "postgresql":

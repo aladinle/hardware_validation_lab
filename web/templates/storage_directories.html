@@ -1,0 +1,42 @@
+{% extends 'base.html' %}
+{% block content %}
+<h1>Storage directories</h1>
+<p>Agent observations identify the configured directory and volume. Hardware readiness awaits verification.</p>
+<section class="card">
+  <div class="card-head"><h2>Registered directories</h2></div>
+  <div class="record-list">
+    {% for directory, report in directories %}
+      <article class="record">
+        <div>
+          <strong>{{ directory.name }}</strong>
+          <p>{{ directory.device.name }} · {{ directory.agent.name }}</p>
+          <p>Status {{ report.status }} · Hardware readiness not evaluated</p>
+          {% if report.last_received_at %}<p>Last received {{ report.last_received_at }}</p>{% endif %}
+          {% if report.observation %}
+            <p>Observed capacity {{ report.observation.total_bytes|filesizeformat }} · Available {{ report.observation.available_bytes|filesizeformat }}</p>
+          {% endif %}
+          <p class="small">Registration <code>{{ directory.pk }}</code></p>
+          {% if is_manager %}
+            <form method="post">
+              {% csrf_token %}
+              <input type="hidden" name="registration_id" value="{{ directory.pk }}">
+              <button name="action" value="{% if directory.enabled %}disable{% else %}enable{% endif %}">{% if directory.enabled %}Disable{% else %}Enable{% endif %}</button>
+            </form>
+          {% endif %}
+        </div>
+      </article>
+    {% empty %}<p>No storage directories are visible with your current grants.</p>{% endfor %}
+  </div>
+</section>
+{% if is_manager %}
+<section class="card card-form">
+  <h2>Register a directory identity</h2>
+  <p>Choose an actual device bound to the selected agent and paste the identity produced on that host.</p>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button name="action" value="register">Register directory</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

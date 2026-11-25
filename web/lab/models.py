@@ -298,6 +298,38 @@ class DispatchPolicy(models.Model):
     shared_resources = models.ManyToManyField(Resource)
 
 
+class StorageDirectory(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey(Project, on_delete=models.PROTECT)
+    device = models.OneToOneField(Device, on_delete=models.PROTECT, related_name='storage_directory')
+    agent = models.ForeignKey(Agent, on_delete=models.PROTECT)
+    resource = models.ForeignKey(Resource, on_delete=models.PROTECT)
+    name = models.CharField(max_length=80)
+    volume_id = models.CharField(max_length=75)
+    directory_key = models.CharField(max_length=64)
+    marker_sha256 = models.CharField(max_length=64)
+    enabled = models.BooleanField(default=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    latest_observation = models.ForeignKey('StorageDirectoryObservation', on_delete=models.PROTECT, null=True, related_name='+')
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['volume_id', 'directory_key'], name='unique_storage_directory_identity')]
+
+
+class StorageDirectoryObservation(models.Model):
+    registration = models.ForeignKey(StorageDirectory, on_delete=models.PROTECT, related_name='observations')
+    observation_id = models.UUIDField()
+    observed_at = models.DateTimeField()
+    received_at = models.DateTimeField(auto_now_add=True)
+    identity_matches = models.BooleanField()
+    content_sha256 = models.CharField(max_length=64)
+    data = models.JSONField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['registration', 'observation_id'], name='unique_storage_observation')]
+
+
 class Attempt(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     job = models.ForeignKey(Job, on_delete=models.PROTECT, related_name='attempts')

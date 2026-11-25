@@ -1,0 +1,27 @@
+"""Session/CI read scope, administrator registration and separate native authority."""
+from django.http import Http404, JsonResponse
+from contracts.v1 import exact_keys
+from .api import api_view, body
+from .storage_directories import directory_data, register_directory, set_enabled, visible_directories
+
+
+@api_view(['GET', 'POST'])
+def directories(request, actor, project_id):
+    if request.method == 'POST':
+        registration, created = register_directory(actor, project_id, body(request))
+        return JsonResponse(directory_data(registration), status=201 if created else 200)
+    query = visible_directories(actor, project_id)
+    return JsonResponse({'schema_version': 1, 'directories': [directory_data(row) for row in query[:100]], 'limit': 100})
+
+
+@api_view(['GET', 'POST'])
+def detail(request, actor, project_id, registration_id):
+    if request.method == 'POST':
+        payload = body(request)
+        exact_keys(payload, {'enabled'})
+        registration = set_enabled(actor, project_id, registration_id, payload['enabled'])
+    else:
+        registration = visible_directories(actor, project_id).filter(pk=registration_id).first()
+        if registration is None:
+            raise Http404
+    return JsonResponse(directory_data(registration))

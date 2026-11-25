@@ -9,8 +9,13 @@ from lab import agent_api
 from lab import agent_portal
 from lab import dispatch
 from lab import schedule_api
+from lab import storage_api, storage_directories, storage_portal
 
 urlpatterns = [
+    path('api/v1/projects/<uuid:project_id>/storage-directories', storage_api.directories),
+    path('api/v1/projects/<uuid:project_id>/storage-directories/<uuid:registration_id>', storage_api.detail),
+    path('api/v1/agents/<uuid:agent_id>/storage-observations', agent_api.agent_endpoint('Bearer', storage_directories.observe_directory)),
+    path('projects/<uuid:project_id>/storage-directories/', storage_portal.directories, name='storage_directories'),
     path("api/v1/projects/<uuid:project_id>/agents", agent_api.administrators),
     path("api/v1/projects/<uuid:project_id>/agents/<uuid:agent_id>", agent_api.administrator_detail),
     path("api/v1/agents/<uuid:agent_id>/enroll", agent_api.enrollment),
