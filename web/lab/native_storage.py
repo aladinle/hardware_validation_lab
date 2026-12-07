@@ -26,6 +26,7 @@ def registration_scope(actor, project_id, registration_id, *, author=False):
     if member is None or member.role not in allowed_roles or not DeviceGrant.objects.filter(membership=member, device_id=registration.device_id).exists():
         raise Rejected('FORBIDDEN_DEVICE', 'An active membership and explicit device grant are required.', 403)
     if (not registration.enabled or not registration.device.enabled or not registration.agent.enabled
+            or registration.agent.project_id != project.pk or registration.device.project_id != project.pk
             or registration.agent.enrolled_at is None
             or not AgentDevice.objects.filter(agent_id=registration.agent_id, device_id=registration.device_id, active=True).exists()
             or registration.device.source != 'actual' or 'directory_storage' not in registration.device.capabilities):

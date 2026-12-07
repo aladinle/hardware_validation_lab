@@ -3,7 +3,7 @@ from copy import deepcopy
 import unittest
 import uuid
 from contracts.v1 import ContractError
-from scripts.storage_protocol import assignment, manifest, parameters, validate_manifest
+from scripts.storage_protocol import assignment, executable_manifest, execution_assignment, manifest, parameters, validate_manifest
 
 
 class StorageProtocolTests(unittest.TestCase):
@@ -46,6 +46,26 @@ class StorageProtocolTests(unittest.TestCase):
         changed['parameter_schema']['properties']['timeout_seconds']['minimum'] = True
         with self.assertRaises(ContractError):
             validate_manifest(changed)
+
+    def test_native_execution_v2_pins_journal_release_version_and_worker_capacity(self):
+        packet = {**self.packet(), 'schema_version': 2, 'journal_id': str(uuid.uuid4()),
+                  'runner_sha256': 'f' * 64, 'readiness_id': str(uuid.uuid4()), 'version_id': str(uuid.uuid4()),
+                  'manifest_sha256': 'e' * 64, 'worker_resource_id': str(uuid.uuid4())}
+        parsed = execution_assignment(packet)
+        self.assertEqual(parsed.journal_id, packet['journal_id'])
+        for changes in ({'schema_version': True}, {'schema_version': 1}, {'schema_version': 3},
+                        {'worker_resource_id': packet['resources']['agent']}, {'journal_id': None},
+                        {'runner_sha256': 'unverified'}, {'source': 'server_simulated_assignment'}, {'directory': 'D:/escape'}):
+            with self.assertRaises(ContractError):
+                execution_assignment({**packet, **changes})
+
+    def test_only_separately_versioned_executable_manifest_can_be_allocated(self):
+        with self.assertRaises(ContractError):
+            validate_manifest(manifest('a' * 64), executable=True)
+        content = executable_manifest('a' * 64, 'b' * 64)
+        self.assertEqual(validate_manifest(content, executable=True)['plugin_version'], '0.2.0')
+        with self.assertRaises(ContractError):
+            validate_manifest({**content, 'execution_available': 1}, executable=True)
 
 
 if __name__ == '__main__':

@@ -65,7 +65,7 @@ def resources(registration):
     )
 
 
-def readiness_data(registration):
+def readiness_data(registration, *, owned_attempt=None, require_fresh=True):
     """Re-evaluate current facts; never cache PRECHECK_READY as execution authority."""
     policy, report, observation = registration.readiness_policy, registration.latest_readiness, registration.latest_observation
     reasons = []
@@ -99,7 +99,7 @@ def readiness_data(registration):
             reasons.append('OBSERVATION_CHANGED')
         elif policy:
             expires_at = min(observation.observed_at, observation.received_at, report.received_at) + timedelta(seconds=FRESHNESS_SECONDS)
-            if expires_at <= now or observation.observed_at > now + timedelta(seconds=5):
+            if (require_fresh and expires_at <= now) or observation.observed_at > now + timedelta(seconds=5):
                 reasons.append('OBSERVATION_STALE')
             if observation.observed_at < policy.created_at:
                 reasons.append('OBSERVATION_BEFORE_APPROVAL')
@@ -111,7 +111,11 @@ def readiness_data(registration):
     if owned_resources.filter(quarantined=True).exists():
         reasons.append('RESOURCE_QUARANTINED')
     # An expired lease remains held until stopped/readiness/evidence are reconciled.
-    if Lease.objects.filter(resource__in=owned_resources, released_at=None).exists():
+    held = Lease.objects.filter(resource__in=owned_resources, released_at=None)
+    # Internal callers must first validate the complete original fence set.
+    if owned_attempt is not None:
+        held = held.exclude(attempt=owned_attempt)
+    if held.exists():
         reasons.append('RESOURCE_HELD')
     return {'preflight_status': 'BLOCKED' if reasons else 'PRECHECK_READY', 'reasons': reasons,
             'expires_at': expires_at.isoformat() if expires_at else None,

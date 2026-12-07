@@ -11,8 +11,12 @@ from lab import dispatch
 from lab import schedule_api
 from lab import storage_api, storage_directories, storage_portal
 from lab import storage_readiness
+from lab import native_dispatch
 
 urlpatterns = [
+    path('api/v1/agents/<uuid:agent_id>/native-poll', agent_api.agent_endpoint('Bearer', native_dispatch.poll)),
+    path('api/v1/agents/<uuid:agent_id>/native-claim', agent_api.agent_endpoint('Bearer', native_dispatch.claim)),
+    path('api/v1/agents/<uuid:agent_id>/native-control', agent_api.agent_endpoint('Bearer', native_dispatch.control)),
     path('api/v1/projects/<uuid:project_id>/storage-directories/<uuid:registration_id>/versions', storage_api.native_versions),
     path('api/v1/projects/<uuid:project_id>/storage-directories/<uuid:registration_id>/requests', storage_api.native_requests),
     path('api/v1/projects/<uuid:project_id>/storage-directories/<uuid:registration_id>/readiness-policy', storage_api.readiness_policy),

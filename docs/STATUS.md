@@ -1,3 +1,26 @@
+# M5 native allocation protocol checkpoint
+
+**2026-12-07.** The user confirmed the request tests passed, authorized a code merge and asked for the next step. Committed the reviewed native request unit as `7442927` and fast-forward merged `features/m5-native-storage-requests` into **local main**, including its reviewed ancestors. Implemented the next unit on `features/m5-native-storage-allocation`. The user subsequently confirmed this allocation review passed and authorized its commit and fast-forward merge into local main. No push or publication was performed; hosted M4 verification remains open. The validation below records the actual earlier runs; merge acceptance did not rerun application tests or enable native dispatch.
+
+Added gated native allocator/poll/claim/control and a one-scan management command using existing Attempt/Lease/Resource rows. Native allocations atomically lock/reserve agent, device, shared volume and the same global worker capacity used by simulation, with a monotonic common fencing clock. Added a schema-v2 execution envelope pinning journal, release, readiness, version and worker identity while retaining v1 preview parsing. Allocation/claim recheck current authority/approval/grants, policy/context, fresh contact/preflight and resource availability. Dedicated agent credentials are required; journal/package changes, simulator identity reuse and stale fences are rejected. Claim replay/redelivery reuse identity. Revocation or timeout requests stop/quarantine; acknowledgement never confirms termination or releases leases.
+
+`NATIVE_STORAGE_DISPATCH` is hard-coded false with no environment opt-in. No executable release publisher, local native journal/worker, result ingestion or release path is enabled. Existing metadata versions never become executable by flipping a flag. Protocol tests use an explicit executable-version fixture only inside the test database; no physical process or native storage IO is launched.
+
+Actual verification:
+
+- `& .\.local\lab-local.ps1 test`: **264 PostgreSQL tests passed in 71.285 seconds**, with fresh test-database migrations. Log `.local/m5-native-allocation-regression-20261207.log`.
+- Focused `test lab.test_native_dispatch lab.test_native_storage --noinput`: **25 passed in 4.188 seconds**. Sixteen allocation tests cover default refusal, atomic rollback after a third-lease fault, concurrent connections, exact redelivery/claim replay, source/credential/journal separation, stale preflight/contact, revocation/cancellation, timeout/fence quarantine, shared-volume contention, monotonic epochs and shared native/simulator capacity. Fixtures create no execution results.
+- `unittest discover -s tests -p test_storage_protocol.py -v`: **5 passed on Windows and 5 passed in Ubuntu WSL**, each 0.001 seconds, including strict v2 parsing and separately versioned executable manifests. Linux log `.local/m5-native-allocation-protocol-linux-20261207.log`.
+- Real local database protection check: the command refused while disabled, with **0 native Attempts / 0 unreleased leases before and after**. Proof `.local/m5-native-allocation-runtime-proof-20261207.json`. This proves the default gate, not physical execution.
+- Reloaded the local portal after confirming no reserved/running production jobs. `/ready/` returned HTTP 200 and an anonymous POST to the new native-poll route returned HTTP 401. No native credential rotation or device execution was performed.
+- Migration drift/applied-state checks, Django checks, dependency consistency, Ruff and whitespace checks passed. No migration was added. The original simulator wheel still verifies with SHA-256 `261d88f8d5462654c091a10187270c0c9fac602e920257d3793597ed8ce27e47`; its shipped modules were not changed.
+
+Changed native ownership service/command/tests, protocol/parser/tests, settings/routes, native project-scope guard, owned-attempt readiness evaluation and workflow/coverage/M5 documentation. New functionality is backend protocol only. No real storage execution, process cancellation/termination proof, immutable native result, cleanup/release, reconnect/unplug, network, Linux service recovery, overnight or phone/browser viewport validation is claimed.
+
+Next exact action after review: durable native journal and bounded child worker, pinning the real implementation in a new reviewed release, followed by immutable completion/evidence ingestion and conservative release, tested together before enabling dispatch. [Five-minute allocation review and three exercises](M5.md#sixth-checkpoint--gated-native-allocation-poll-claim-and-control)
+
+---
+
 # M5 native publication and pending request checkpoint
 
 **2026-12-07.** Completed the reviewed readiness task as commit `205be52`, then started `features/m5-native-storage-requests`. Added native publication and durable pending requests, independent TestApproval/TestGrant/DeviceGrant checks, scoped CI requests, a typed native assignment contract and truthful portal status/cancellation. Current new changes remain uncommitted for review; no push or merge was performed.
