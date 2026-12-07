@@ -1,6 +1,26 @@
+# M5 native publication and pending request checkpoint
+
+**2026-12-07.** Completed the reviewed readiness task as commit `205be52`, then started `features/m5-native-storage-requests`. Added native publication and durable pending requests, independent TestApproval/TestGrant/DeviceGrant checks, scoped CI requests, a typed native assignment contract and truthful portal status/cancellation. Current new changes remain uncommitted for review; no push or merge was performed.
+
+Applied migration `0017_native_storage_inputs`: both input references can be absent for explicitly marked actual native requests, with a database check preserving required simulator inputs. Native requests use existing Batch/Job/Run identities and frozen snapshots, without fake CAN artifacts or results. They remain queued with `NATIVE_DISPATCH_DISABLED`; the simulator scheduler cannot allocate them. Readiness, resource fencing, physical cancellation/evidence and safe release are required at the upcoming native allocation/worker integration gate.
+
+Actual checks run:
+
+- `& .\.local\lab-local.ps1 test`: **248 PostgreSQL tests passed**, final run 71.619 seconds after scheduler deadline integration, with fresh migration application. Final log `.local/m5-native-requests-regression-20261207-final.log`; initial passing run `.local/m5-native-requests-regression-20261207.log` (72.010 seconds).
+- `manage test lab.test_native_storage --noinput`: **9 tests passed**, final run 0.924 seconds after membership/binding guards. Includes publication/approval separation, all human roles and CI scopes, CSRF, policy bounds, replay/conflict and concurrent connections, snapshot/input constraints, simulator isolation and standard pending-request cancellation. An initial UUID-object normalization error was fixed before the passing runs.
+- `python -m unittest discover -s tests -p test_storage_protocol.py -v`: **3 passed on Windows and 3 passed in Ubuntu WSL**, each 0.001 seconds, covering native/simulator separation, path/command rejection, fencing/resource identities, strict numeric/schema types and byte/time bounds. Linux log `.local/m5-native-protocol-linux-20261207.log`.
+- Actual signed-in HTTP login/CSRF, native publication, separate admin approval, explicit audited admin device/version grants, portal pending request, API replay/conflict and portal cancellation passed. Review Job `685f061d-0b9f-4249-b8cc-f32cf5ed316e` is cancelled with no Attempt/outcome. Proof `.local/m5-native-http-proof-20261207.json`.
+- Migration drift checks, Ruff, dependency consistency and whitespace checks passed. The simulator wheel still verified against the unchanged `contracts/`, `agent/` and `workloads/` modules (SHA-256 `261d88f8d5462654c091a10187270c0c9fac602e920257d3793597ed8ce27e47`). No physical IO checks were rerun or relabeled as new evidence.
+
+Changed native protocol/service/tests, models/migration, storage API/routes/portal/forms/templates, native Job display, audited pending-request deadline handling in the scheduler, prepared CI command and workflow/coverage documentation. Reloaded the local portal only after confirming no reserved/running production jobs. A native version and explicit grants for the local review administrator remain available. Native agent credentials were not rotated or used to claim new physical evidence.
+
+Next exact action after review: native resource allocation and claim/control contracts, durable journal/worker execution and result/evidence ingestion, verified together before enabling dispatch. Physical execution, browser viewport/phone, reconnect/unplug, network, Linux service recovery, overnight work and hosted M4 verification remain open. [Five-minute request demo and three interview exercises](M5.md#fifth-checkpoint--native-publication-and-durable-pending-requests)
+
+---
+
 # Readiness completion and native request continuation
 
-**2026-12-07.** The user requested completion of the current readiness task and the next step. Restarted the existing D: PostgreSQL cluster, reran the 29 directory/readiness PostgreSQL tests (all passed in 2.037 seconds), four portable native readiness tests (passed in 0.039 seconds), Ruff, dependency consistency and whitespace checks. The 239-test full regression below remains historical evidence from November 24. Completing the readiness checkpoint locally and continuing with native publication and durable request/assignment contracts; physical execution remains disabled until the worker and result path are verified together.
+**2026-12-07.** The user requested completion of the current readiness task and the next step. Restarted the existing D: PostgreSQL cluster, reran the 29 directory/readiness PostgreSQL tests (all passed in 2.037 seconds), four portable native readiness tests (passed in 0.039 seconds), Ruff, dependency consistency and whitespace checks. The 239-test full regression below remains historical evidence from November 24. Committed readiness as `205be52` and continued with native publication and durable request/assignment contracts; physical execution remains disabled until the worker and result path are verified together.
 
 ---
 

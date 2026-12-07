@@ -3,7 +3,7 @@
 Read this file and docs/STATUS.md before continuation; then docs/PLAN.md and relevant implementation.
 
 - Canonical roadmap: docs/PLAN.md, reconciled 2026-11-03; docs/REQUIREMENTS.md is its coverage/evidence checklist. Original/PDF milestone numbers are historical; use PLAN's crosswalk.
-- Active scope: M4 local verification committed as 1a1ad76, M5 inventory as 251299d, bounded storage as 1a60b39 and directory registration as b2b599a. Hosted CI verification remains open. Read-only M5 readiness policy/preflight is on features/m5-storage-execution, awaiting review. Physical scheduler execution remains disabled. Read docs/M4.md, docs/M5.md and STATUS.
+- Active scope: M4 local verification committed as 1a1ad76; M5 inventory 251299d, bounded storage 1a60b39, registration b2b599a and readiness 205be52 are committed. Hosted CI verification remains open. Native publication, pending Job/Run requests and typed assignment contracts are on features/m5-native-storage-requests, awaiting review. Physical scheduler execution remains disabled. Read docs/M4.md, docs/M5.md and STATUS.
 - M5 requires a separate continuation request.
 - Preserve work and inspect Git status first. The user authorized the M4 local merge and clone to D:\Self Projects\Hardware Validation Lab. Use features/ for feature branches. No automatic commits/pushes/merges/publication/external accounts/spending/host security changes.
 - No additional agents unless the user requests them. GitHub origin: https://github.com/aladinle/hardware_validation_lab.git. Use verified TLS; per-command Windows schannel works without changing host trust settings.

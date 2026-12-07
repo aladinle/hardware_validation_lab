@@ -184,8 +184,8 @@ class Job(models.Model):
     batch = models.ForeignKey(Batch, on_delete=models.PROTECT, related_name="jobs")
     version = models.ForeignKey(TestVersion, on_delete=models.PROTECT)
     device = models.ForeignKey(Device, on_delete=models.PROTECT)
-    expected = models.ForeignKey(Artifact, on_delete=models.PROTECT, related_name="expected_jobs")
-    actual = models.ForeignKey(Artifact, on_delete=models.PROTECT, related_name="actual_jobs")
+    expected = models.ForeignKey(Artifact, on_delete=models.PROTECT, related_name="expected_jobs", null=True)
+    actual = models.ForeignKey(Artifact, on_delete=models.PROTECT, related_name="actual_jobs", null=True)
     parameters = models.JSONField()
     snapshot = models.JSONField()
     queue_deadline = models.DateTimeField()
@@ -196,6 +196,10 @@ class Job(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=["state", "created_at"], name="job_queue_idx")]
+        constraints = [models.CheckConstraint(condition=(
+            models.Q(expected__isnull=False, actual__isnull=False) & ~models.Q(snapshot__has_key='native_storage')
+        ) | models.Q(expected__isnull=True, actual__isnull=True, snapshot__has_keys=['native_storage', 'device_source'], snapshot__device_source='actual'),
+            name='job_inputs_match_execution_kind')]
 
 
 class Run(models.Model):

@@ -6,7 +6,7 @@
 <section class="card">
   <div class="card-head"><h2>Registered directories</h2></div>
   <div class="record-list">
-    {% for directory, report in directories %}
+    {% for directory, report, queue_form in directories %}
       <article class="record">
         <div>
           <strong>{{ directory.name }}</strong>
@@ -19,6 +19,26 @@
           {% if report.last_received_at %}<p>Last received {{ report.last_received_at }}</p>{% endif %}
           {% if report.observation %}
             <p>Observed capacity {{ report.observation.total_bytes|filesizeformat }} · Available {{ report.observation.available_bytes|filesizeformat }}</p>
+          {% endif %}
+          {% if can_author_native %}
+            <form method="post">
+              {% csrf_token %}
+              <input type="hidden" name="registration_id" value="{{ directory.pk }}">
+              <label for="native-name-{{ directory.pk }}">Native storage test name</label>
+              <input id="native-name-{{ directory.pk }}" name="name" maxlength="120" required>
+              <button name="action" value="publish_native">Publish storage version</button>
+            </form>
+          {% endif %}
+          {% if can_request_native %}
+            <details><summary>Create a pending storage request</summary>
+              <p>Physical dispatch is unavailable. This creates a queued request and runs no storage check. Version approval and explicit test/device grants are required.</p>
+              <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="registration_id" value="{{ directory.pk }}">
+                {{ queue_form.as_p }}
+                <button name="action" value="request_native">Create pending request</button>
+              </form>
+            </details>
           {% endif %}
           <p class="small">Registration <code>{{ directory.pk }}</code></p>
           {% if is_manager %}
@@ -42,6 +62,18 @@
     {% empty %}<p>No storage directories are visible with your current grants.</p>{% endfor %}
   </div>
 </section>
+{% if is_manager %}
+<section class="card"><h2>Native version approvals</h2>
+  {% for version in native_versions %}
+    <p>{{ version.definition.name }} · <code>{{ version.pk }}</code></p>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="version_id" value="{{ version.pk }}">
+      <button name="action" value="approve_native">Approve version</button>
+    </form>
+  {% empty %}<p>No native storage versions published.</p>{% endfor %}
+</section>
+{% endif %}
 {% if is_manager %}
 <section class="card card-form">
   <h2>Register a directory identity</h2>

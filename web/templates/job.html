@@ -2,7 +2,11 @@
 {% load static %}
 {% block content %}
 <h1>Test request</h1>
+{% if job.snapshot.native_storage %}
+<div class="notice">Native storage request. Physical dispatch is unavailable; no storage check is started by this request.</div>
+{% else %}
 <div class="notice">Simulator jobs use approved files or traces. Physical readiness is unknown. Uncertain allocations stay quarantined.</div>
+{% endif %}
 <section class="card card-form">
   <p><strong>Test:</strong> {{ job.snapshot.test_name }}</p>
   <p><strong>Device:</strong> {{ job.snapshot.device_name }} · {{ job.snapshot.device_source }}</p>
@@ -10,7 +14,11 @@
     <p><strong>Coordinated simulator reservation</strong></p>
     <ul>{% for device in job.snapshot.coordinated_devices %}<li>{{ device.name }}</li>{% endfor %}</ul>
   {% endif %}
-  <p><strong>Reference header:</strong> {{ job.parameters.header_bytes }} bytes</p>
+  {% if job.snapshot.native_storage %}
+    <p><strong>Requested storage:</strong> {{ job.parameters.size_bytes }} bytes · {{ job.parameters.timeout_seconds }} seconds</p>
+  {% else %}
+    <p><strong>Reference header:</strong> {{ job.parameters.header_bytes }} bytes</p>
+  {% endif %}
   <p><strong>Job ID:</strong> <code>{{ job.pk }}</code></p>
   <p><strong>Run ID:</strong> <code>{{ job.run.pk }}</code></p>
   <p><strong>Batch:</strong> <a href="{% url 'batch_page' project.pk job.batch_id %}"><code>{{ job.batch_id }}</code></a></p>
@@ -22,7 +30,7 @@
       <button type="submit">Request cancellation</button>
     </form>
   </div>
-  <p><a href="{% url 'job_page' project.pk job.pk %}">Refresh status</a> · <a href="/api/v1/devices/{{ job.device_id }}/readiness">Host and simulator observations</a></p>
+  <p><a href="{% url 'job_page' project.pk job.pk %}">Refresh status</a> · {% if job.snapshot.native_storage %}<a href="{% url 'storage_directories' project.pk %}">Storage observations</a>{% else %}<a href="/api/v1/devices/{{ job.device_id }}/readiness">Host and simulator observations</a>{% endif %}</p>
   <a href="{% url 'section' project.pk 'runs' %}">Return to Test Runs</a>
 </section>
 <script src="{% static 'job-status.js' %}" defer></script>

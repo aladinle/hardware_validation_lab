@@ -158,6 +158,8 @@ def receiver(agent_id,raw,*,execution_id=None):
 
 def schedule_once():
     enabled()
+    from .native_storage import expire_pending
+    expire_pending()
     from .recovery import sweep
     from .schedules import materialize_due
     sweep()
