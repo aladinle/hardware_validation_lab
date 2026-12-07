@@ -9,6 +9,8 @@ from contracts.runner_v1 import strict_json
 from contracts.v1 import ContractError, exact_keys, identifier
 from .models import Agent, Device
 from .storage_directories import directory_data, identities, register_directory, set_enabled, visible_directories
+from .storage_readiness import approve_policy
+from scripts.storage_readiness import adapter_digest, MIB
 from .submissions import Actor, Rejected
 from .views import context
 
@@ -63,10 +65,17 @@ def directories(request, project_id):
             elif request.POST.get('action') in {'enable', 'disable'}:
                 set_enabled(actor, project_id, identifier(request.POST.get('registration_id')), request.POST['action'] == 'enable')
                 return redirect('storage_directories', project_id=project_id)
+            elif request.POST.get('action') in {'approve_readiness', 'disable_readiness'}:
+                payload = {'enabled': request.POST['action'] == 'approve_readiness'}
+                if payload['enabled']:
+                    payload.update(adapter_sha256=request.POST.get('adapter_sha256'), max_size_bytes=MIB, timeout_seconds=10)
+                approve_policy(actor, project_id, identifier(request.POST.get('registration_id')), payload)
+                return redirect('storage_directories', project_id=project_id)
             else:
                 raise ContractError('Unsupported action.')
         except (Rejected, ContractError, ValueError) as exc:
             messages.error(request, exc.message if isinstance(exc, Rejected) else 'Directory registration rejected.')
     rows = visible_directories(actor, project_id)
     return render(request, 'storage_directories.html', {**ctx, 'form': form,
-        'directories': [(row, directory_data(row)) for row in rows[:100]]})
+        'directories': [(row, directory_data(row)) for row in rows[:100]],
+        'adapter_sha256': adapter_digest() if ctx['is_manager'] else None})

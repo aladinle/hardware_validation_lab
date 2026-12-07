@@ -2,6 +2,7 @@
 {% block content %}
 <h1>Storage directories</h1>
 <p>Agent observations identify the configured directory and volume. Hardware readiness awaits verification.</p>
+<p>Read-only preflight expires after 30 seconds. Physical dispatch remains unavailable. <a href="{% url 'storage_directories' project.pk %}">Refresh preflight status</a></p>
 <section class="card">
   <div class="card-head"><h2>Registered directories</h2></div>
   <div class="record-list">
@@ -11,6 +12,10 @@
           <strong>{{ directory.name }}</strong>
           <p>{{ directory.device.name }} · {{ directory.agent.name }}</p>
           <p>Status {{ report.status }} · Hardware readiness not evaluated</p>
+          <p>Directory preflight {{ report.readiness.preflight_status }}</p>
+          {% if report.readiness.reasons %}<p>{{ report.readiness.reasons|join:', ' }}</p>{% endif %}
+          {% if report.readiness.expires_at %}<p>Preflight expires {{ report.readiness.expires_at }}</p>{% endif %}
+          {% if report.readiness.policy %}<p>Approved limit {{ report.readiness.policy.max_size_bytes|filesizeformat }} · {{ report.readiness.policy.timeout_seconds }} seconds</p>{% endif %}
           {% if report.last_received_at %}<p>Last received {{ report.last_received_at }}</p>{% endif %}
           {% if report.observation %}
             <p>Observed capacity {{ report.observation.total_bytes|filesizeformat }} · Available {{ report.observation.available_bytes|filesizeformat }}</p>
@@ -21,6 +26,15 @@
               {% csrf_token %}
               <input type="hidden" name="registration_id" value="{{ directory.pk }}">
               <button name="action" value="{% if directory.enabled %}disable{% else %}enable{% endif %}">{% if directory.enabled %}Disable{% else %}Enable{% endif %}</button>
+            </form>
+            <form method="post">
+              {% csrf_token %}
+              <input type="hidden" name="registration_id" value="{{ directory.pk }}">
+              <input type="hidden" name="adapter_sha256" value="{{ adapter_sha256 }}">
+              <p class="small">Native adapter SHA-256 <code>{{ adapter_sha256 }}</code></p>
+              <p>Approve read-only preflight for this adapter revision with a future 1 MiB / 10 second check limit. This creates no execution permission.</p>
+              <button name="action" value="approve_readiness">Approve adapter preflight</button>
+              {% if report.readiness.policy %}<button name="action" value="disable_readiness">Revoke adapter approval</button>{% endif %}
             </form>
           {% endif %}
         </div>

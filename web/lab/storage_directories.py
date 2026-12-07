@@ -29,7 +29,8 @@ def identities(payload):
 
 def visible_directories(actor, project_id):
     user, project, role, member, principal = locked_scope(actor, project_id)
-    query = StorageDirectory.objects.filter(project=project).select_related('device', 'agent', 'latest_observation')
+    query = StorageDirectory.objects.filter(project=project).select_related(
+        'device', 'agent', 'latest_observation', 'readiness_policy', 'latest_readiness__credential')
     if role != Role.ADMIN or principal:
         member = Membership.objects.filter(project=project, user=user, active=True).first()
         if member is None:
@@ -83,12 +84,14 @@ def set_enabled(actor, project_id, registration_id, enabled):
         registration.enabled = enabled
         # A prior observation does not authorize a re-enabled directory.
         registration.latest_observation = None
-        registration.save(update_fields=['enabled', 'latest_observation'])
+        registration.latest_readiness = None
+        registration.save(update_fields=['enabled', 'latest_observation', 'latest_readiness'])
         audit(user, project, 'storage.directory_enabled' if enabled else 'storage.directory_disabled', registration.pk)
     return registration
 
 
 def directory_data(registration):
+    from .storage_readiness import readiness_data
     observation = registration.latest_observation
     status = 'DISABLED' if not registration.enabled else 'REGISTERED'
     if registration.enabled and observation:
@@ -100,7 +103,8 @@ def directory_data(registration):
             'enabled': registration.enabled, 'status': status, 'execution_available': False,
             'hardware_readiness': 'NOT_EVALUATED',
             'last_received_at': observation.received_at.isoformat() if observation else None,
-            'observation': observation.data if observation else None}
+            'observation': observation.data if observation else None,
+            'readiness': readiness_data(registration)}
 
 
 @transaction.atomic

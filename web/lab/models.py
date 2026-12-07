@@ -312,6 +312,8 @@ class StorageDirectory(models.Model):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     created_at = models.DateTimeField(auto_now_add=True)
     latest_observation = models.ForeignKey('StorageDirectoryObservation', on_delete=models.PROTECT, null=True, related_name='+')
+    readiness_policy = models.ForeignKey('StorageReadinessPolicy', on_delete=models.PROTECT, null=True, related_name='+')
+    latest_readiness = models.ForeignKey('StorageReadiness', on_delete=models.PROTECT, null=True, related_name='+')
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['volume_id', 'directory_key'], name='unique_storage_directory_identity')]
@@ -328,6 +330,30 @@ class StorageDirectoryObservation(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['registration', 'observation_id'], name='unique_storage_observation')]
+
+
+class StorageReadinessPolicy(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    registration = models.ForeignKey(StorageDirectory, on_delete=models.PROTECT, related_name='readiness_policies')
+    adapter_sha256 = models.CharField(max_length=64)
+    max_size_bytes = models.PositiveIntegerField()
+    timeout_seconds = models.PositiveSmallIntegerField()
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class StorageReadiness(models.Model):
+    registration = models.ForeignKey(StorageDirectory, on_delete=models.PROTECT, related_name='readiness_reports')
+    readiness_id = models.UUIDField()
+    policy = models.ForeignKey(StorageReadinessPolicy, on_delete=models.PROTECT)
+    observation = models.ForeignKey(StorageDirectoryObservation, on_delete=models.PROTECT, null=True)
+    credential = models.ForeignKey(AgentCredential, on_delete=models.PROTECT)
+    content_sha256 = models.CharField(max_length=64)
+    data = models.JSONField()
+    received_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['registration', 'readiness_id'], name='unique_storage_readiness')]
 
 
 class Attempt(models.Model):

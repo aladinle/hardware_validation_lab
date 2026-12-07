@@ -10,8 +10,12 @@ from lab import agent_portal
 from lab import dispatch
 from lab import schedule_api
 from lab import storage_api, storage_directories, storage_portal
+from lab import storage_readiness
 
 urlpatterns = [
+    path('api/v1/projects/<uuid:project_id>/storage-directories/<uuid:registration_id>/readiness-policy', storage_api.readiness_policy),
+    path('api/v1/agents/<uuid:agent_id>/storage-configuration', agent_api.agent_endpoint('Bearer', storage_readiness.configuration)),
+    path('api/v1/agents/<uuid:agent_id>/storage-readiness', agent_api.agent_endpoint('Bearer', storage_readiness.attest)),
     path('api/v1/projects/<uuid:project_id>/storage-directories', storage_api.directories),
     path('api/v1/projects/<uuid:project_id>/storage-directories/<uuid:registration_id>', storage_api.detail),
     path('api/v1/agents/<uuid:agent_id>/storage-observations', agent_api.agent_endpoint('Bearer', storage_directories.observe_directory)),

@@ -3,6 +3,7 @@ from django.http import Http404, JsonResponse
 from contracts.v1 import exact_keys
 from .api import api_view, body
 from .storage_directories import directory_data, register_directory, set_enabled, visible_directories
+from .storage_readiness import approve_policy
 
 
 @api_view(['GET', 'POST'])
@@ -24,4 +25,10 @@ def detail(request, actor, project_id, registration_id):
         registration = visible_directories(actor, project_id).filter(pk=registration_id).first()
         if registration is None:
             raise Http404
+    return JsonResponse(directory_data(registration))
+
+
+@api_view(['POST'])
+def readiness_policy(request, actor, project_id, registration_id):
+    registration = approve_policy(actor, project_id, registration_id, body(request))
     return JsonResponse(directory_data(registration))

@@ -69,6 +69,7 @@ jobs:
           .venv/bin/ruff check web contracts agent workloads lab_ci tests scripts
           .venv/bin/python -m unittest discover -s tests -p test_windows_inventory.py -v > artifacts/platform/inventory-tests.log 2>&1
           .venv/bin/python -m unittest discover -s tests -p test_storage_check.py -v > artifacts/platform/storage-policy-tests.log 2>&1
+          .venv/bin/python -m unittest discover -s tests -p test_storage_readiness.py -v > artifacts/platform/storage-readiness-tests.log 2>&1
       - name: PostgreSQL regression
         run: .venv/bin/python web/manage.py test lab -v 2 --noinput > artifacts/platform/tests.log 2>&1
       - name: Verify installed CLI over real HTTP

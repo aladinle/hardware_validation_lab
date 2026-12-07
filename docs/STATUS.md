@@ -1,3 +1,31 @@
+# Readiness completion and native request continuation
+
+**2026-12-07.** The user requested completion of the current readiness task and the next step. Restarted the existing D: PostgreSQL cluster, reran the 29 directory/readiness PostgreSQL tests (all passed in 2.037 seconds), four portable native readiness tests (passed in 0.039 seconds), Ruff, dependency consistency and whitespace checks. The 239-test full regression below remains historical evidence from November 24. Completing the readiness checkpoint locally and continuing with native publication and durable request/assignment contracts; physical execution remains disabled until the worker and result path are verified together.
+
+---
+
+# M5 directory readiness checkpoint
+
+**2026-11-24.** The user confirmed directory registration as PASS and requested its commit and continuation. Committed it as `b2b599a` and created `features/m5-storage-execution`. This new checkpoint implements the read-only readiness prerequisite. Physical assignment/journal/result integration remains separate because the existing execution contracts are explicitly synthetic. Current changes remain uncommitted for review; no push or merge was performed.
+
+Added immutable adapter approval policies and native readiness attestations, scoped configuration/readiness routes, a fixed native CLI, dynamic thirty-second expiry and resource quarantine/held-lease checks. The portal supports CSRF-protected approval/revocation and displays reasons/expiry. Adapter approval identifies the five fixed native script contents and records bounded size/time parameters. No caller-supplied host path or command enters the backend. Applied PostgreSQL migration `0016_storage_readiness` with immutable policy/evidence and cross-registration pointer/credential guards.
+
+The D: PostgreSQL cluster and portal were stopped when testing began. Started the existing workspace cluster on 127.0.0.1:55449 and the portal on 127.0.0.1:8765. The first migration command was cancelled while waiting on the stopped database, then rerun with a five-second connection timeout after startup. No schema drift remained.
+
+Actual checks:
+
+- `& .\.local\lab-local.ps1 test`: **239 tests passed on PostgreSQL**, 115.848 seconds, including fresh test-database migrations. Log `.local/m5-readiness-regression.log`.
+- `manage test lab.test_storage_readiness --noinput`: **15 passed**, 1.215 seconds, after final CI/cross-project assertions. Coverage includes all human roles/CI mutation denial, CSRF, bounds, adapter changes, policy revocation, replay expiry, stale/new observations, free space, platform, credential/binding revocation, quarantine, an expired unreleased lease, and immutable SQL pointers/evidence.
+- `python -m unittest discover -s tests -p test_storage_readiness.py -v`: **4 passed on Windows**, 0.043 seconds, and **4 passed in the existing Ubuntu WSL environment**, 0.174 seconds, covering approval mismatch before probing, negative reporting, lost acknowledgement and source digest changes. The initial test file had a multiline `with` syntax error, fixed before the passing run. Linux log `.local/m5-readiness-linux-tests.log`; this does not claim native Windows probing on Linux or Linux service verification.
+- Actual signed-in portal/API/native checks: approved local adapter, observed PRECHECK_READY, failed missing-directory probe immediately blocked readiness, revocation denied the agent, reapproval created a new policy, and a fresh actual probe restored it. A later request verified natural expiration as BLOCKED/OBSERVATION_STALE. No directory file/marker changed. Proof `.local/m5-readiness-http-proof.json`.
+- Migration drift/applied-state checks, Django system checks, dependency consistency and Ruff passed. The previous nineteen storage IO/four inventory tests are historical for this checkpoint; their implementation was not changed and they were not relabeled as rerun.
+
+Changed models/migration, readiness service/API/agent routes, directory data and enable-reset behavior, portal/template, the native preflight CLI and its tests, prepared CI command and workflow/coverage/M5 documentation. No physical job/lease is allocated, no result is synthesized, and no quarantine or lease is cleared. PRECHECK_READY expires in thirty seconds; execution remains unavailable and hardware readiness stays NOT_EVALUATED. Browser viewport/phone, unplug/replug, overnight operation, Linux services, network and hosted M4 evidence remain open.
+
+Next exact action after review: approved native workload and durable assignment/worker contracts using Job/Run/Attempt, resource fencing and cancellation/evidence, while preserving existing simulator package approvals and history. [Five-minute preflight demo and three exercises](M5.md#fourth-checkpoint--approved-expiring-directory-preflight)
+
+---
+
 # M5 directory registration checkpoint
 
 **2026-11-24.** The user confirmed verification passed and requested a commit followed by the next unit. Committed bounded native storage checks as `1a60b39`, then started `features/m5-directory-registration`. No push, merge or hosted CI run was performed. The current registration unit remains uncommitted for review.
