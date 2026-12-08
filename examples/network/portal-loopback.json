@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "endpoint_id": "local-portal-ready",
+  "host": "127.0.0.1",
+  "port": 8765,
+  "path": "/ready/",
+  "expected_status": 200,
+  "expected_sha256": "0f06f7fee564945911896d013d5459c95f7dd34120fac4688515b2c9f6281bb8",
+  "requests": 3,
+  "timeout_seconds": 5,
+  "response_limit_bytes": 4096
+}
