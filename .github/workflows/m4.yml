@@ -40,7 +40,6 @@ jobs:
       PGUSER: lab_ci
       PGPASSWORD: disposable-ci-only
       PGHOST: 127.0.0.1
-      PGPORT: ${{ job.services.postgres.ports[5432] }}
       PGCONNECT_TIMEOUT: '5'
     steps:
       - uses: actions/checkout@v6
@@ -51,6 +50,7 @@ jobs:
           python-version: '3.11'
       - name: Install and build
         run: |
+          echo "PGPORT=${{ job.services.postgres.ports[5432] }}" >> "$GITHUB_ENV"
           python -m venv .venv
           .venv/bin/python -m pip install -r requirements.lock
           mkdir -p artifacts/platform .local
