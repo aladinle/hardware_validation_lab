@@ -13,9 +13,8 @@ if len(SECRET_KEY) < 40:
     raise ImproperlyConfigured("Set LAB_SECRET_KEY to a random secret of at least 40 characters.")
 DEBUG = False
 SIMULATOR_DISPATCH = os.environ.get('LAB_SIMULATOR_DISPATCH') == '1'
-# No environment opt-in until native worker/evidence/release pass their review.
-# Protocol tests override this only against their isolated PostgreSQL database.
-NATIVE_STORAGE_DISPATCH = False
+# Reviewed native worker; opt in explicitly for a controlled local session.
+NATIVE_STORAGE_DISPATCH = os.environ.get('LAB_NATIVE_STORAGE_DISPATCH') == '1'
 NATIVE_STORAGE_WORKER_SLOTS = 1
 try:
     SIMULATOR_WORKER_SLOTS = int(os.environ.get("LAB_SIMULATOR_WORKER_SLOTS", "1"))

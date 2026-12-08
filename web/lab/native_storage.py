@@ -2,6 +2,7 @@
 from dataclasses import asdict
 from datetime import timedelta
 import re
+from django.conf import settings
 from django.db import transaction
 from django.http import Http404
 from django.utils import timezone
@@ -115,8 +116,9 @@ def submit(actor, project_id, registration_id, key, payload):
             'volume_id': registration.volume_id, 'directory_key': registration.directory_key, 'marker_sha256': registration.marker_sha256,
             'resource_id': str(registration.resource_id), 'policy_max_size_bytes': policy.max_size_bytes,
             'policy_timeout_seconds': policy.timeout_seconds}}
+    reason = 'NATIVE_AWAITING_ALLOCATION' if settings.NATIVE_STORAGE_DISPATCH and content['execution_available'] else 'NATIVE_DISPATCH_DISABLED'
     job = Job.objects.create(batch=batch, version=version, device_id=registration.device_id, parameters=asdict(selected),
-        snapshot=snapshot, queue_deadline=timezone.now() + timedelta(seconds=duration), dispatch_reason='NATIVE_DISPATCH_DISABLED')
+        snapshot=snapshot, queue_deadline=timezone.now() + timedelta(seconds=duration), dispatch_reason=reason)
     Run.objects.create(job=job)
     audit(user, project, 'storage.request_queued', job.pk)
     return batch, True

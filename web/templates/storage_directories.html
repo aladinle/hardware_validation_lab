@@ -2,7 +2,7 @@
 {% block content %}
 <h1>Storage directories</h1>
 <p>Agent observations identify the configured directory and volume. Hardware readiness awaits verification.</p>
-<p>Read-only preflight expires after 30 seconds. Physical dispatch remains unavailable. <a href="{% url 'storage_directories' project.pk %}">Refresh preflight status</a></p>
+<p>Read-only preflight expires after 30 seconds. {% if native_dispatch_enabled %}Native directory dispatch is enabled. Approved executable versions still require current grants, preflight and an available agent.{% else %}Physical dispatch remains unavailable.{% endif %} <a href="{% url 'storage_directories' project.pk %}">Refresh preflight status</a></p>
 <section class="card">
   <div class="card-head"><h2>Registered directories</h2></div>
   <div class="record-list">
@@ -30,8 +30,8 @@
             </form>
           {% endif %}
           {% if can_request_native %}
-            <details><summary>Create a pending storage request</summary>
-              <p>Physical dispatch is unavailable. This creates a queued request and runs no storage check. Version approval and explicit test/device grants are required.</p>
+            <details><summary>{% if native_dispatch_enabled %}Queue a bounded storage check{% else %}Create a pending storage request{% endif %}</summary>
+              <p>{% if native_dispatch_enabled %}This queues work for the registered native agent. Metadata-only versions remain non-executable. The scheduler and agent must be running.{% else %}Physical dispatch is unavailable. This creates a queued request and runs no storage check.{% endif %} Version approval and explicit test/device grants are required.</p>
               <form method="post">
                 {% csrf_token %}
                 <input type="hidden" name="registration_id" value="{{ directory.pk }}">
@@ -52,7 +52,7 @@
               <input type="hidden" name="registration_id" value="{{ directory.pk }}">
               <input type="hidden" name="adapter_sha256" value="{{ adapter_sha256 }}">
               <p class="small">Native adapter SHA-256 <code>{{ adapter_sha256 }}</code></p>
-              <p>Approve read-only preflight for this adapter revision with a future 1 MiB / 10 second check limit. This creates no execution permission.</p>
+              <p>Approve read-only preflight for this adapter revision with a 1 MiB / 10 second check limit. Execution also requires a separately approved executable version and explicit grants.</p>
               <button name="action" value="approve_readiness">Approve adapter preflight</button>
               {% if report.readiness.policy %}<button name="action" value="disable_readiness">Revoke adapter approval</button>{% endif %}
             </form>

@@ -144,6 +144,17 @@ class NativeStorageTests(NativeFixture, TestCase):
         self.assertEqual(job.state, 'cancelled')
         self.assertEqual(Attempt.objects.count(), 0)
 
+    @override_settings(NATIVE_STORAGE_DISPATCH=True)
+    def test_enabled_portal_labels_dispatch_without_enabling_metadata_versions(self):
+        page = reverse('storage_directories', args=[self.project.pk])
+        self.assertContains(self.client.get(page), 'Native directory dispatch is enabled.')
+        self.assertContains(self.client.get(page), 'Queue a bounded storage check')
+        self.assertFalse(self.version.manifest['execution_available'])
+        self.approve()
+        self.assertEqual(self.queue().status_code, 201)
+        self.assertEqual(Job.objects.get().dispatch_reason, 'NATIVE_DISPATCH_DISABLED')
+        self.assertEqual(Attempt.objects.count(), 0)
+
     def test_simulator_scheduler_does_not_allocate_native_pending_requests(self):
         self.approve()
         self.assertEqual(self.queue().status_code, 201)

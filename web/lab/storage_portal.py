@@ -1,5 +1,6 @@
 """Project-scoped directory identity registration and observation review."""
 from django import forms
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
@@ -121,6 +122,7 @@ def directories(request, project_id):
             user=request.user, project=ctx['project'], prefix=str(row.pk), initial={'idempotency_key': str(uuid4())})
         directory_forms.append((row, directory_data(row), queue_form))
     return render(request, 'storage_directories.html', {**ctx, 'form': form,
+        'native_dispatch_enabled': settings.NATIVE_STORAGE_DISPATCH,
         'directories': directory_forms,
         'can_author_native': ctx['role'] in (Role.ADMIN, Role.ENGINEER),
         'can_request_native': ctx['role'] in (Role.ADMIN, Role.ENGINEER, Role.OPERATOR),
