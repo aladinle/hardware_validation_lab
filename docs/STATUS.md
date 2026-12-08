@@ -1,3 +1,13 @@
+# Task 2 — network checkpoint publication
+
+**2026-12-08.** Completed the user's explicit task 2 request. Confirmed the runtime/test/example/workflow hashes still match the task 1 review proof, Ruff and whitespace checks passed, and fetched origin with verified Windows schannel TLS. Local main and origin/main matched before publication. Committed the accepted network checkpoint as **`1238323`**, then `git switch main`, `git merge --ff-only features/m5-local-network-health` and `git -c http.sslBackend=schannel push origin main` all succeeded. This fast-forward includes the previously accepted portal opt-in ancestor `118d6d6`; neither accepted checkpoint remains outside main. No force push or conflict resolution was needed.
+
+The [hosted run 48122391751](https://github.com/aladinle/hardware_validation_lab/actions/runs/48122391751) for `1238323` completed **successfully**: build, schema/dependency/lint and portable checks including the new network command, PostgreSQL regression, installed CLI real HTTP verification and artifact publication. The deliberate-failure demonstration was skipped; artifact contents were not independently inspected, so those earlier M4 evidence gaps remain open. Hosted Ubuntu checks do not replace the recorded Windows native IO evidence or establish LAN/hardware correctness.
+
+Task 2's final follow-up updates AGENTS, STATUS, M5, M4 and REQUIREMENTS to record publication and actual CI evidence; it changes no runtime source. The earlier five-minute demo and interview exercises remain in [M5](M5.md#configured-loopback-network-health). Native dispatch remains default-off; this task launched no workload and made no host security/service change. Next exact action: separately authorized **task 3**, explicit endpoint policy/approval and native network portal/agent integration. No task 3 implementation was started.
+
+---
+
 # M5 configured loopback network health checkpoint
 
 **2026-12-08.** Continued the authorized bounded local-network gate on `features/m5-local-network-health`. The previously accepted portal opt-in/label patch was committed as `118d6d6` and pushed to `origin/features/m5-native-portal-verification`; its [hosted run 47965301454](https://github.com/aladinle/hardware_validation_lab/actions/runs/47965301454) passed. It has not been merged into main; main/origin-main remain `4b249fd`. Task 1 technical review was completed on 2026-12-08 with no blocking findings in the declared standalone loopback scope. The user explicitly authorized task 2 commit/merge/push and hosted verification on 2026-12-08.
