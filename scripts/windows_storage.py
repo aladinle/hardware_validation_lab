@@ -42,8 +42,12 @@ def directory_path(value):
     return str(path)
 
 
-class AttributeInfo(ctypes.Structure):
-    _fields_ = [("attributes", ctypes.c_uint32), ("reparse_tag", ctypes.c_uint32)]
+class FileInfo(ctypes.Structure):
+    _fields_ = [("attributes", ctypes.c_uint32),
+                ("created", ctypes.c_uint32 * 2), ("accessed", ctypes.c_uint32 * 2),
+                ("written", ctypes.c_uint32 * 2), ("volume_serial", ctypes.c_uint32),
+                ("size_high", ctypes.c_uint32), ("size_low", ctypes.c_uint32),
+                ("links", ctypes.c_uint32), ("index_high", ctypes.c_uint32), ("index_low", ctypes.c_uint32)]
 
 
 class WindowsStorage:
@@ -56,8 +60,8 @@ class WindowsStorage:
         self.api.CreateFileW.restype = wintypes.HANDLE
         self.api.CloseHandle.argtypes = [wintypes.HANDLE]
         self.api.CloseHandle.restype = wintypes.BOOL
-        self.api.GetFileInformationByHandleEx.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
-        self.api.GetFileInformationByHandleEx.restype = wintypes.BOOL
+        self.api.GetFileInformationByHandle.argtypes = [wintypes.HANDLE, ctypes.POINTER(FileInfo)]
+        self.api.GetFileInformationByHandle.restype = wintypes.BOOL
         self.api.GetFinalPathNameByHandleW.argtypes = [wintypes.HANDLE, wintypes.LPWSTR, wintypes.DWORD, wintypes.DWORD]
         self.api.GetFinalPathNameByHandleW.restype = wintypes.DWORD
         self.api.CreateDirectoryW.argtypes = [wintypes.LPCWSTR, ctypes.c_void_p]
@@ -100,8 +104,10 @@ class WindowsStorage:
         self.require(self.api.CloseHandle(handle))
 
     def verify_handle(self, handle, path, *, directory):
-        attributes = AttributeInfo()
-        self.require(self.api.GetFileInformationByHandleEx(handle, 9, ctypes.byref(attributes), ctypes.sizeof(attributes)))
+        # FileAttributeTagInfo fails on FAT32. We only need attributes, not the tag;
+        # read them from the same pinned handle using the FAT-compatible API.
+        attributes = FileInfo()
+        self.require(self.api.GetFileInformationByHandle(handle, ctypes.byref(attributes)))
         if attributes.attributes & REPARSE_POINT or bool(attributes.attributes & DIRECTORY) != directory:
             raise StorageRejected("Reparse points and unexpected file types are rejected.")
         final_path = ctypes.create_unicode_buffer(32768)

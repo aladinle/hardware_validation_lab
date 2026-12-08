@@ -1,6 +1,7 @@
 """Bounds, containment and owned-file cleanup for the M5 directory adapter."""
 from contextlib import redirect_stdout
 from concurrent.futures import ThreadPoolExecutor
+import ctypes
 from io import StringIO
 import json
 import os
@@ -12,7 +13,7 @@ import unittest
 from unittest.mock import patch
 
 from scripts.storage_check import check_storage, initialize_directory, main, MARKER, MIB, validate_limits
-from scripts.windows_storage import directory_path, StorageRejected, WindowsStorage
+from scripts.windows_storage import DIRECTORY, REPARSE_POINT, FileInfo, directory_path, StorageRejected, WindowsStorage
 
 
 class StoragePolicyTests(unittest.TestCase):
@@ -69,6 +70,25 @@ class NativeStorageTests(unittest.TestCase):
     def assert_clean(self):
         self.assertEqual(self.sentinel.read_bytes(), b"retain this file")
         self.assertEqual({file.name for file in self.root.iterdir()}, {MARKER, self.sentinel.name})
+
+    def test_handle_attributes_still_fail_closed(self):
+        storage = WindowsStorage()
+        self.assertEqual(ctypes.sizeof(FileInfo), 52)
+        with storage.file(str(self.sentinel)) as handle:
+            for attributes in (REPARSE_POINT, DIRECTORY):
+                def information(opened, output):
+                    self.assertEqual(opened, handle)
+                    ctypes.cast(output, ctypes.POINTER(FileInfo)).contents.attributes = attributes
+                    return 1
+
+                with self.subTest(attributes=attributes), patch.object(storage.api, 'GetFileInformationByHandle', information):
+                    with self.assertRaises(StorageRejected):
+                        storage.verify_handle(handle, str(self.sentinel), directory=False)
+            ctypes.set_last_error(5)
+            with patch.object(storage.api, 'GetFileInformationByHandle', return_value=0):
+                with self.assertRaises(OSError):
+                    storage.verify_handle(handle, str(self.sentinel), directory=False)
+        self.assert_clean()
 
     def test_actual_checksum_and_cleanup_preserve_existing_files(self):
         result = check_storage(str(self.root))
