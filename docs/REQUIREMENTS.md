@@ -85,7 +85,7 @@ M2B work is decomposed into eight tasks (all eight implemented locally with M2B.
 
 | ID | Requirement | Gate and acceptance evidence | Current status |
 | --- | --- | --- | --- |
-| O01 | Linux systemd recovery/logging; Windows foreground/service option; macOS launchd future only | M5: actual service restart/runbook/platform labels | planned/conditional |
+| O01 | Linux systemd recovery/logging; Windows foreground/service option; macOS launchd future only | M5: actual service restart/runbook/platform labels | actual Ubuntu WSL user-systemd idle agent recovery after backend 503 and SIGKILL, same identity/state, journal, clean stop/unload PASS; Windows foreground native execution tested; system/boot service, Linux hardware worker, Windows SCM and launchd unverified; see M5-SERVICES/STATUS |
 | O02 | At least one real physical path and unplug recovery; missing hardware leaves physical validation blocked | M5: actual equipment/evidence | conditional |
 | O03 | Declared bounded overnight run (e.g. 8h), measured peak memory/disk and sensors only when available | M5: duration/resource/temperature limits and evidence | planned/conditional |
 | O04 | Secure trusted-LAN phone operation/TLS/hosts/auth, no exposed database/agent admin | M5 separate deployment subgate: explicit permissions and real phone | conditional |
@@ -143,7 +143,7 @@ This index makes the merge reviewable without treating either source's embedded 
 | CAN/test-plugin engineering | Contract metadata and synthetic fixtures only; no comparison runtime | Known-answer comparison fixtures, plugin extension and versioned mismatch reports |
 | Scheduling/distributed recovery | Planned only | Actual racing schedulers, lost replies/restarts, journal/fencing/reconciliation evidence |
 | CI/backend reporting | Scoped service API/CI config/static/build checks locally; no hosted pipeline | Actual failing/fixed pipeline, CLI/API/JUnit evidence and correct error handling |
-| Native hardware/Unix operations | Planned only | Real adapter/owned-file/unplug tests, actual service and overnight run |
+| Native hardware/Unix operations | Bounded native directory IO and Kingston USB quiescent unplug/replug; real Ubuntu user-systemd idle heartbeat recovery/logs | Other devices, active-write loss, production service deployment and declared overnight measurements |
 | C++/telemetry/diagnostics | Planned only | Bounded known-answer native execution and validated measurements/regressions |
 | RabbitMQ/Kafka/Kubernetes/warehouse | Planned only | Broker/replay/cluster tests, and separately authorized actual Snowflake integration |
 

@@ -1,0 +1,16 @@
+[Unit]
+Description=Hardware Validation Lab idle heartbeat (no device execution)
+StartLimitIntervalSec=30
+StartLimitBurst=3
+
+[Service]
+Type=exec
+WorkingDirectory=@ROOT@
+ExecStart="@PYTHON@" -u -m agent heartbeat --state-file "@STATE@" --count 1000 --interval 1
+Restart=on-failure
+RestartSec=1
+KillMode=control-group
+TimeoutStopSec=10
+UMask=0077
+StandardOutput=journal
+StandardError=journal
