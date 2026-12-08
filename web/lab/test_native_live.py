@@ -38,6 +38,8 @@ from .submissions import Actor, approval
 @override_settings(NATIVE_STORAGE_DISPATCH=True)
 @tag('native_io')
 class NativeLiveTests(directories.DirectoryFixture, LiveServerTestCase):
+    host = '127.0.0.1'
+
     def setUp(self):
         self.prepare()
         self.temporary = tempfile.TemporaryDirectory(prefix='m5-native-live-', dir=settings.BASE_DIR.parent / '.local')

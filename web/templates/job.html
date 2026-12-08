@@ -2,7 +2,9 @@
 {% load static %}
 {% block content %}
 <h1>Test request</h1>
-{% if job.snapshot.native_storage %}
+{% if job.snapshot.native_network %}
+<div class="notice">Native loopback HTTP check. Only the independently configured approved endpoint may be contacted. Uncertain termination keeps resources quarantined.</div>
+{% elif job.snapshot.native_storage %}
 {% if result or job.snapshot.manifest.execution_available %}
 <div class="notice">Native filesystem check with bounded owned-file IO. Uncertain process or cleanup state keeps resources quarantined.</div>
 {% else %}
@@ -18,7 +20,10 @@
     <p><strong>Coordinated simulator reservation</strong></p>
     <ul>{% for device in job.snapshot.coordinated_devices %}<li>{{ device.name }}</li>{% endfor %}</ul>
   {% endif %}
-  {% if job.snapshot.native_storage %}
+  {% if job.snapshot.native_network %}
+    <p><strong>Endpoint:</strong> {{ job.parameters.host }}:{{ job.parameters.port }}{{ job.parameters.path }}</p>
+    <p><strong>Network bounds:</strong> {{ job.parameters.requests }} GET requests · {{ job.parameters.timeout_seconds }} seconds · {{ job.parameters.response_limit_bytes }} received bytes per request</p>
+  {% elif job.snapshot.native_storage %}
     <p><strong>Requested storage:</strong> {{ job.parameters.size_bytes }} bytes · {{ job.parameters.timeout_seconds }} seconds</p>
   {% else %}
     <p><strong>Reference header:</strong> {{ job.parameters.header_bytes }} bytes</p>
@@ -34,7 +39,7 @@
       <button type="submit">Request cancellation</button>
     </form>
   </div>
-  <p><a href="{% url 'job_page' project.pk job.pk %}">Refresh status</a> · {% if job.snapshot.native_storage %}<a href="{% url 'storage_directories' project.pk %}">Storage observations</a>{% else %}<a href="/api/v1/devices/{{ job.device_id }}/readiness">Host and simulator observations</a>{% endif %}</p>
+  <p><a href="{% url 'job_page' project.pk job.pk %}">Refresh status</a> · {% if job.snapshot.native_network %}<a href="{% url 'network_endpoints' project.pk %}">Network endpoint policy</a>{% elif job.snapshot.native_storage %}<a href="{% url 'storage_directories' project.pk %}">Storage observations</a>{% else %}<a href="/api/v1/devices/{{ job.device_id }}/readiness">Host and simulator observations</a>{% endif %}</p>
   <a href="{% url 'section' project.pk 'runs' %}">Return to Test Runs</a>
 </section>
 <script src="{% static 'job-status.js' %}" defer></script>

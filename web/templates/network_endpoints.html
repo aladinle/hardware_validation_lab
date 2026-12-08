@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block content %}
+<h1>Loopback network endpoints</h1>
+<p>Checks the configured local software endpoint on the agent host. This does not measure LAN or network hardware readiness.</p>
+<p>Network dispatch {% if network_dispatch_enabled %}enabled; the scheduler and native agent must be running{% else %}disabled{% endif %}. Version approval and explicit test/device grants are required.</p>
+<section class="card"><h2>Registered endpoints</h2>
+{% for endpoint, readiness, queue in endpoints %}
+<article class="record"><div>
+  <strong>{{ endpoint.name }}</strong><p>{{ endpoint.device.name }} · {{ endpoint.agent.name }}</p>
+  <p>{{ endpoint.configuration.host }}:{{ endpoint.configuration.port }}{{ endpoint.configuration.path }}</p>
+  <p>{{ endpoint.configuration.requests }} GET requests · {{ endpoint.configuration.timeout_seconds }} seconds · {{ endpoint.configuration.response_limit_bytes }} received bytes per request</p>
+  <p>Expected HTTP {{ endpoint.configuration.expected_status }} · SHA-256 <code>{{ endpoint.configuration.expected_sha256 }}</code></p>
+  <p>Local configuration {{ readiness.preflight_status }}{% if readiness.reasons %} · {{ readiness.reasons|join:', ' }}{% endif %}</p>
+  <p class="small">Registration <code>{{ endpoint.pk }}</code></p>
+  {% if is_manager %}
+  <form method="post">{% csrf_token %}<input type="hidden" name="registration_id" value="{{ endpoint.pk }}">
+    <input type="hidden" name="configuration_sha256" value="{{ endpoint.configuration_sha256 }}"><input type="hidden" name="runner_sha256" value="{{ runner_sha256 }}">
+    <p>Configuration SHA-256 <code>{{ endpoint.configuration_sha256 }}</code><br>Worker SHA-256 <code>{{ runner_sha256 }}</code></p>
+    <button name="action" value="approve_policy">Approve endpoint policy</button><button name="action" value="revoke_policy">Revoke policy</button>
+    <button name="action" value="{% if endpoint.enabled %}disable{% else %}enable{% endif %}">{% if endpoint.enabled %}Disable{% else %}Enable{% endif %}</button>
+  </form>
+  {% endif %}
+  {% if can_author %}<form method="post">{% csrf_token %}<input type="hidden" name="registration_id" value="{{ endpoint.pk }}">
+    <label for="network-name-{{ endpoint.pk }}">Network test name</label><input id="network-name-{{ endpoint.pk }}" name="name" maxlength="120" required>
+    <button name="action" value="publish">Publish network version</button>
+  </form>{% endif %}
+  {% if can_request %}<details><summary>Queue a bounded network check</summary><form method="post">{% csrf_token %}
+    <input type="hidden" name="registration_id" value="{{ endpoint.pk }}">{{ queue.as_p }}<button name="action" value="request">Queue network check</button>
+  </form></details>{% endif %}
+</div></article>
+{% empty %}<p>No endpoints are visible with your grants.</p>{% endfor %}</section>
+{% if is_manager %}<section class="card"><h2>Network version approvals</h2>
+{% for version in network_versions %}<p>{{ version.definition.name }} · {{ version.pk }}</p><form method="post">{% csrf_token %}
+<input type="hidden" name="version_id" value="{{ version.pk }}"><button name="action" value="approve_version">Approve version</button></form>{% empty %}<p>No network versions published.</p>{% endfor %}
+</section><section class="card card-form"><h2>Register a configured endpoint</h2><p>Choose an actual loopback endpoint device bound to its dedicated native agent. Configuration changes require a new registration and approval.</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button name="action" value="register">Register endpoint</button></form></section>{% endif %}
+{% endblock %}

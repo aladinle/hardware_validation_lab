@@ -15,6 +15,7 @@ DEBUG = False
 SIMULATOR_DISPATCH = os.environ.get('LAB_SIMULATOR_DISPATCH') == '1'
 # Reviewed native worker; opt in explicitly for a controlled local session.
 NATIVE_STORAGE_DISPATCH = os.environ.get('LAB_NATIVE_STORAGE_DISPATCH') == '1'
+NATIVE_NETWORK_DISPATCH = os.environ.get('LAB_NATIVE_NETWORK_DISPATCH') == '1'
 NATIVE_STORAGE_WORKER_SLOTS = 1
 try:
     SIMULATOR_WORKER_SLOTS = int(os.environ.get("LAB_SIMULATOR_WORKER_SLOTS", "1"))

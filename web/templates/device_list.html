@@ -1,4 +1,4 @@
-<p class="card-form"><a href="{% url 'storage_directories' project.pk %}">Storage directories</a>{% if is_manager %} · <a href="{% url 'agents' project.pk %}">Manage agent enrollment & contact</a>{% endif %}</p>
+<p class="card-form"><a href="{% url 'storage_directories' project.pk %}">Storage directories</a> · <a href="{% url 'network_endpoints' project.pk %}">Loopback network endpoints</a>{% if is_manager %} · <a href="{% url 'agents' project.pk %}">Manage agent enrollment & contact</a>{% endif %}</p>
 <div class="record-list">
   {% for station in stations %}
     <article class="record"><div><a href="{% url 'detail' project.pk 'device' station.device.pk %}">{{ station.device.name }}</a><p class="small">{{ station.device.get_source_display }} · Physical readiness unknown</p></div><span class="tag">{{ station.label }}</span></article>

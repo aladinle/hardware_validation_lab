@@ -98,13 +98,18 @@ def version_data(version):
 
 
 def job_data(job):
+    from django.conf import settings
+    from django.db import connection
     from .evidence import attempt_history
     from .simulation import cancel_data
     from .models import Cancellation
     history = list(attempt_history(job))
     latest = history[-1] if history and job.state in ('completed', 'quarantined', 'cancelled') else {}
+    native_available = (('native_network' in job.snapshot and settings.NATIVE_NETWORK_DISPATCH)
+        or ('native_storage' in job.snapshot and settings.NATIVE_STORAGE_DISPATCH))
     return {"schema_version": 1, "id": str(job.pk), "run_id": str(job.run.pk), "batch_id": str(job.batch_id),
-            "state": job.state, "outcome": 'CANCELLED' if job.state=='cancelled' else latest.get('execution_result__outcome'), "execution_available": False,
+            "state": job.state, "outcome": 'CANCELLED' if job.state=='cancelled' else latest.get('execution_result__outcome'),
+            "execution_available": bool(native_available and connection.vendor == 'postgresql' and job.snapshot.get('manifest', {}).get('execution_available')),
             "retry_not_before": job.retry_not_before, "attempts": history,
             "cancellation":cancel_data(Cancellation.objects.filter(job=job).first()),
             "evidence_status": latest.get('execution_result__evidence_status') or 'PENDING',

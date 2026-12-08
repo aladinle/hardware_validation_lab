@@ -151,7 +151,7 @@ def result_data(job, execution_id=None):
     result = results.order_by('-attempt__epoch').first()
     if result is None:return None
     from .models import NativeRelease, SimulationRelease
-    release_model = NativeRelease if 'native_storage' in job.snapshot else SimulationRelease
+    release_model = NativeRelease if 'native_storage' in job.snapshot or 'native_network' in job.snapshot else SimulationRelease
     return {**result.report,'received_at':result.received_at.isoformat(),'lifecycle':result.attempt.state,
             'evidence_acknowledged':True,'leases_released':release_model.objects.filter(attempt=result.attempt).exists()}
 

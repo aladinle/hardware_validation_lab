@@ -10,7 +10,8 @@ from django.db import connection, transaction
 from django.http import Http404
 from django.utils import timezone
 from contracts.v1 import ContractError, exact_keys, identifier
-from scripts.storage_protocol import execution_assignment, package_digest, parameters, validate_manifest
+from scripts.storage_protocol import parameters, validate_manifest
+from scripts import storage_protocol, network_protocol
 from scripts.storage_readiness import adapter_digest
 from .agent_services import authenticate_agent
 from .dispatch import ASSIGNMENT_WINDOW, CONTACT_WINDOW, MAX_WORKER_SLOTS, resource, slot_keys
@@ -19,19 +20,49 @@ from .models import (Agent, AgentCredential, Attempt, Cancellation, DispatchPoli
 from .native_storage import expire_pending, registration_scope
 from .recovery import allocation_failure, quarantine
 from .services import audit, digest
-from .storage_readiness import readiness_data
+from .storage_readiness import readiness_data as storage_readiness_data
 from .submissions import Actor, checksum, Rejected
 
 SOURCE = 'server_native_directory_assignment'
+NETWORK = network_protocol.SOURCE
 
 
-def enabled():
-    if connection.vendor != 'postgresql' or not settings.NATIVE_STORAGE_DISPATCH:
+def protocol(source):
+    if source not in (SOURCE, NETWORK):
+        raise ContractError('Unknown native workload source.')
+    return network_protocol if source == NETWORK else storage_protocol
+
+
+def execution_assignment(value):
+    return protocol(value.get('source')).execution_assignment(value)
+
+
+def source_of(job):
+    return NETWORK if 'native_network' in job.snapshot else SOURCE
+
+
+def readiness_data(record, **kwargs):
+    from .models import NetworkEndpoint
+    if isinstance(record, NetworkEndpoint):
+        from .native_network import readiness_data as network_readiness
+        return network_readiness(record, **kwargs)
+    return storage_readiness_data(record, **kwargs)
+
+
+def action(source, suffix):
+    return ('network.' if source == NETWORK else 'storage.') + suffix
+
+
+def enabled(source=SOURCE):
+    flag = settings.NATIVE_NETWORK_DISPATCH if source == NETWORK else settings.NATIVE_STORAGE_DISPATCH
+    protocol(source)
+    if connection.vendor != 'postgresql' or not flag:
         raise Rejected('NATIVE_DISPATCH_DISABLED', 'Native worker/evidence integration is not enabled.', 409)
 
 
 def claim_token(attempt):
-    body = f'native-storage-v2:{attempt.pk}:{attempt.agent_id}:{attempt.epoch}'.encode()
+    domain = 'native-network-v1' if 'native_network' in attempt.job.snapshot else 'native-storage-v2'
+    body = f'{domain}:{attempt.pk}:{attempt.agent_id}:{attempt.epoch}'.encode()
     return 'hvc_' + base64.urlsafe_b64encode(hmac.new(settings.SECRET_KEY.encode(), body, hashlib.sha256).digest()).decode().rstrip('=')
 
 
@@ -40,6 +71,9 @@ def packet(attempt):
 
 
 def authority(job):
+    if 'native_network' in job.snapshot:
+        from .native_network import authority as network_authority
+        return network_authority(job)
     principal = job.batch.principal
     token_id = job.snapshot.get('submission_token_id')
     if principal and not token_id:
@@ -68,7 +102,7 @@ def authority(job):
         'resource_id': str(registration.resource_id), 'policy_max_size_bytes': policy.max_size_bytes, 'policy_timeout_seconds': policy.timeout_seconds}
     if native != expected or policy.adapter_sha256 != adapter_digest() or policy.adapter_sha256 != manifest['adapter_sha256']:
         raise Rejected('POLICY_CHANGED', 'Registration or approved adapter policy changed.', 409)
-    if selected.size_bytes > policy.max_size_bytes or selected.timeout_seconds > policy.timeout_seconds or manifest['runner_sha256'] != package_digest():
+    if selected.size_bytes > policy.max_size_bytes or selected.timeout_seconds > policy.timeout_seconds or manifest['runner_sha256'] != storage_protocol.package_digest():
         raise Rejected('PACKAGE_CHANGED', 'Reviewed native package or limits changed.', 409)
     return registration
 
@@ -81,15 +115,15 @@ def agent_available(agent, runner_sha256):
         raise Rejected('NATIVE_AGENT_UNAVAILABLE', 'A recent authenticated native journal/package poll is required.', 409)
 
 
-def schedule_once():
-    enabled()
+def schedule_once(source=SOURCE):
+    enabled(source)
     expire_pending()
     from .recovery import sweep
     sweep()
     count = settings.NATIVE_STORAGE_WORKER_SLOTS
     if type(count) is not int or not 1 <= count <= MAX_WORKER_SLOTS:
         raise ContractError('Native capacity must be between one and sixteen.')
-    candidates = Job.objects.filter(state='queued', snapshot__has_key='native_storage',
+    candidates = Job.objects.filter(state='queued', snapshot__has_key='native_network' if source == NETWORK else 'native_storage',
         version__manifest__execution_available=True).order_by('created_at', 'pk').values_list('pk', flat=True)
     for job_id in list(candidates):
         try:
@@ -105,12 +139,13 @@ def schedule_once():
 
 @transaction.atomic
 def allocate(job_id, count):
-    enabled()
     if type(count) is not int or not 1 <= count <= MAX_WORKER_SLOTS:
         raise ContractError('Native capacity must be between one and sixteen.')
     clock = resource('global', 'allocation_clock')
     clock = Resource.objects.select_for_update().get(pk=clock.pk)
     candidate = Job.objects.select_related('batch').get(pk=job_id)
+    source = source_of(candidate)
+    enabled(source)
     User.objects.select_for_update().get(pk=candidate.batch.requester_id)
     Project.objects.select_for_update().get(pk=candidate.batch.project_id)
     job = Job.objects.select_for_update().get(pk=job_id)
@@ -118,7 +153,7 @@ def allocate(job_id, count):
         return None
     registration = authority(job)
     agent = Agent.objects.select_for_update().get(pk=registration.agent_id)
-    registration = StorageDirectory.objects.select_for_update().get(pk=registration.pk)
+    registration = type(registration).objects.select_for_update().get(pk=registration.pk)
     agent_available(agent, job.version.manifest['runner_sha256'])
     if readiness_data(registration)['preflight_status'] != 'PRECHECK_READY':
         return None
@@ -141,15 +176,20 @@ def allocate(job_id, count):
     epoch = max(clock.fencing_epoch, Resource.objects.order_by('-fencing_epoch').values_list('fencing_epoch', flat=True).first() or 0) + 1
     deadline = timezone.now() + ASSIGNMENT_WINDOW
     attempt = Attempt(id=uuid4(), job=job, agent=agent, epoch=epoch, state='reserved', deadline=deadline)
-    envelope = {'schema_version': 2, 'source': SOURCE, 'execution_id': str(attempt.pk), 'job_id': str(job.pk), 'run_id': str(job.run.pk),
-        'project_id': str(registration.project_id), 'agent_id': str(agent.pk), 'device_id': str(registration.device_id),
-        'registration_id': str(registration.pk), 'policy_id': str(registration.readiness_policy_id),
-        'epoch': epoch, 'deadline': deadline.isoformat(), 'adapter_sha256': job.version.manifest['adapter_sha256'],
-        'volume_id': registration.volume_id, 'directory_key': registration.directory_key, 'marker_sha256': registration.marker_sha256,
-        'claim_token': claim_token(attempt), 'parameters': job.parameters,
-        'resources': {'agent': str(agent_resource.pk), 'device': str(device_resource.pk), 'volume': str(registration.resource_id)},
-        'worker_resource_id': str(worker.pk), 'journal_id': str(agent.journal_id), 'runner_sha256': job.version.manifest['runner_sha256'],
-        'readiness_id': str(registration.latest_readiness.readiness_id), 'version_id': str(job.version_id), 'manifest_sha256': job.version.manifest_sha256}
+    if source == NETWORK:
+        from .native_network import envelope as network_envelope
+        envelope = network_envelope(attempt, registration, agent_resource, device_resource, worker)
+        envelope['claim_token'] = claim_token(attempt)
+    else:
+        envelope = {'schema_version': 2, 'source': SOURCE, 'execution_id': str(attempt.pk), 'job_id': str(job.pk), 'run_id': str(job.run.pk),
+            'project_id': str(registration.project_id), 'agent_id': str(agent.pk), 'device_id': str(registration.device_id),
+            'registration_id': str(registration.pk), 'policy_id': str(registration.readiness_policy_id),
+            'epoch': epoch, 'deadline': deadline.isoformat(), 'adapter_sha256': job.version.manifest['adapter_sha256'],
+            'volume_id': registration.volume_id, 'directory_key': registration.directory_key, 'marker_sha256': registration.marker_sha256,
+            'claim_token': claim_token(attempt), 'parameters': job.parameters,
+            'resources': {'agent': str(agent_resource.pk), 'device': str(device_resource.pk), 'volume': str(registration.resource_id)},
+            'worker_resource_id': str(worker.pk), 'journal_id': str(agent.journal_id), 'runner_sha256': job.version.manifest['runner_sha256'],
+            'readiness_id': str(registration.latest_readiness.readiness_id), 'version_id': str(job.version_id), 'manifest_sha256': job.version.manifest_sha256}
     execution_assignment(envelope)
     attempt.claim_digest = digest(envelope.pop('claim_token'))
     attempt.assignment = envelope
@@ -162,7 +202,7 @@ def allocate(job_id, count):
         Lease.objects.create(resource=owned, attempt=attempt, epoch=epoch, expires_at=deadline)
     job.state, job.dispatch_reason = 'reserved', ''
     job.save(update_fields=['state', 'dispatch_reason'])
-    audit(None, registration.project, 'storage.attempt_assigned', attempt.pk)
+    audit(None, registration.project, action(source, 'attempt_assigned'), attempt.pk)
     return str(attempt.pk)
 
 
@@ -182,10 +222,16 @@ def ownership(attempt):
     locked = {str(row.pk): row for row in Resource.objects.select_for_update().filter(pk__in=ids).order_by('pk')}
     if len(leases) != 4 or set(str(lease.resource_id) for lease in leases) != ids or set(locked) != ids:
         raise Rejected('STALE_FENCE', 'The original native resource set is required.', 409)
-    roles = dict(zip(('agent', 'device', 'volume'), request.resource_ids))
+    network = attempt.assignment['source'] == NETWORK
+    roles = dict(zip(('agent', 'device', 'endpoint' if network else 'volume'), request.resource_ids))
     expected = {'agent': ('agent', job.batch.project_id, str(attempt.agent_id)),
                 'device': ('device', job.batch.project_id, str(job.device_id)),
-                'volume': ('shared', None, 'storage-volume:' + hashlib.sha256(request.volume_id.encode()).hexdigest())}
+                }
+    if network:
+        from .native_network import endpoint_key
+        expected['endpoint'] = ('shared', None, endpoint_key(request.parameters))
+    else:
+        expected['volume'] = ('shared', None, 'storage-volume:' + hashlib.sha256(request.volume_id.encode()).hexdigest())
     for role, resource_id in roles.items():
         row = locked[resource_id]
         if (row.kind, row.project_id, row.key) != expected[role]:
@@ -218,16 +264,16 @@ def safety_reason(attempt, leases):
     return None
 
 
-def receiver(agent_id, raw, payload, *, allow_released=False):
+def receiver(agent_id, raw, payload, *, allow_released=False, source=SOURCE):
     execution_id = identifier(payload['execution_id'])
     # Match requester -> project -> agent -> attempt, like cancellation/security.
     valid = AgentCredential.objects.filter(agent_id=agent_id, digest=digest(raw), revoked_at=None, expires_at__gt=timezone.now()).exists()
-    requester = Attempt.objects.filter(pk=execution_id, agent_id=agent_id, assignment__source=SOURCE).values_list('job__batch__requester_id', flat=True).first() if valid else None
+    requester = Attempt.objects.filter(pk=execution_id, agent_id=agent_id, assignment__source=source).values_list('job__batch__requester_id', flat=True).first() if valid else None
     if requester is not None:
         User.objects.select_for_update().get(pk=requester)
     agent, _ = authenticate_agent(agent_id, raw)
-    enabled()
-    attempt = Attempt.objects.select_for_update().filter(pk=execution_id, agent=agent, assignment__source=SOURCE).first()
+    enabled(source)
+    attempt = Attempt.objects.select_for_update().filter(pk=execution_id, agent=agent, assignment__source=source).first()
     if (attempt is None or type(payload['epoch']) is not int or payload['epoch'] != attempt.epoch
             or not isinstance(payload['claim_token'], str) or not hmac.compare_digest(digest(payload['claim_token']), attempt.claim_digest)):
         raise Rejected('STALE_CLAIM', 'Native claim identity mismatch.', 409)
@@ -238,19 +284,19 @@ def receiver(agent_id, raw, payload, *, allow_released=False):
 
 
 @transaction.atomic
-def poll(agent_id, raw, payload):
+def poll(agent_id, raw, payload, *, source=SOURCE):
     exact_keys(payload, {'schema_version', 'journal_id', 'runner_sha256', 'platform'})
     if type(payload['schema_version']) is not int or payload['schema_version'] != 2 or payload['platform'] != 'Windows':
         raise ContractError('Native journal protocol requires Windows schema 2.')
     # Lock any owning requester before authentication acquires the project lock.
     valid = AgentCredential.objects.filter(agent_id=agent_id, digest=digest(raw), revoked_at=None, expires_at__gt=timezone.now()).exists()
-    current = Attempt.objects.filter(agent_id=agent_id, assignment__source=SOURCE, leases__isnull=False, leases__released_at=None).order_by('epoch').first() if valid else None
+    current = Attempt.objects.filter(agent_id=agent_id, assignment__source=source, leases__isnull=False, leases__released_at=None).order_by('epoch').first() if valid else None
     if current:
         User.objects.select_for_update().get(pk=current.job.batch.requester_id)
     agent, _ = authenticate_agent(agent_id, raw)
-    enabled()
+    enabled(source)
     journal_id = identifier(payload['journal_id'])
-    if (payload['runner_sha256'] != package_digest() or DispatchPolicy.objects.filter(agent=agent).exists()
+    if (payload['runner_sha256'] != protocol(source).package_digest() or DispatchPolicy.objects.filter(agent=agent).exists()
             or agent.execution_enabled or agent.agentdevice_set.filter(active=True).exclude(device__source='actual').exists()):
         raise Rejected('NATIVE_PACKAGE_REQUIRED', 'Use a dedicated native identity and reviewed package.', 409)
     if ((agent.journal_id is not None and str(agent.journal_id) != journal_id)
@@ -274,14 +320,14 @@ def poll(agent_id, raw, payload):
     agent.execution_platform, agent.execution_contact_at = 'Windows', timezone.now()
     agent.save(update_fields=['journal_id', 'execution_package_sha256', 'execution_platform', 'execution_contact_at'])
     if first:
-        audit(None, agent.project, 'storage.journal_bound', agent.pk)
+        audit(None, agent.project, action(source, 'journal_bound'), agent.pk)
     return response
 
 
 @transaction.atomic
-def claim(agent_id, raw, payload):
+def claim(agent_id, raw, payload, *, source=SOURCE):
     exact_keys(payload, {'execution_id', 'epoch', 'claim_token'})
-    attempt, leases = receiver(agent_id, raw, payload)
+    attempt, leases = receiver(agent_id, raw, payload, source=source)
     reason = safety_reason(attempt, leases)
     if reason:
         quarantine(attempt, reason)
@@ -293,7 +339,7 @@ def claim(agent_id, raw, payload):
         Job.objects.filter(pk=attempt.job_id).update(state='running')
         ExecutionEvent.objects.create(attempt=attempt, sequence=1, kind='native_claim_accepted',
             body_sha256=checksum({'execution_id': str(attempt.pk), 'epoch': attempt.epoch, 'journal_id': attempt.assignment['journal_id']}))
-        audit(None, attempt.job.batch.project, 'storage.claim_accepted', attempt.pk)
+        audit(None, attempt.job.batch.project, action(source, 'claim_accepted'), attempt.pk)
     attempt.agent.execution_contact_at = timezone.now()
     attempt.agent.save(update_fields=['execution_contact_at'])
     return {'execution_id': str(attempt.pk), 'epoch': attempt.epoch, 'state': attempt.state,
@@ -301,11 +347,11 @@ def claim(agent_id, raw, payload):
 
 
 @transaction.atomic
-def control(agent_id, raw, payload):
+def control(agent_id, raw, payload, *, source=SOURCE):
     exact_keys(payload, {'execution_id', 'epoch', 'claim_token', 'acknowledge'})
     if type(payload['acknowledge']) is not bool:
         raise ContractError('Expected boolean acknowledgement.')
-    attempt, leases = receiver(agent_id, raw, payload)
+    attempt, leases = receiver(agent_id, raw, payload, source=source)
     reason = safety_reason(attempt, leases)
     if reason:
         quarantine(attempt, reason)
@@ -313,7 +359,7 @@ def control(agent_id, raw, payload):
     if cancellation and payload['acknowledge'] and cancellation.acknowledged_at is None:
         cancellation.acknowledged_at = timezone.now()
         cancellation.save(update_fields=['acknowledged_at'])
-        audit(None, attempt.job.batch.project, 'storage.cancellation_acknowledged', attempt.pk)
+        audit(None, attempt.job.batch.project, action(source, 'cancellation_acknowledged'), attempt.pk)
     attempt.agent.execution_contact_at = timezone.now()
     attempt.agent.save(update_fields=['execution_contact_at'])
     return {'execution_id': str(attempt.pk), 'epoch': attempt.epoch, 'state': attempt.state,

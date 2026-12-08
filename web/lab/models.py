@@ -197,8 +197,10 @@ class Job(models.Model):
     class Meta:
         indexes = [models.Index(fields=["state", "created_at"], name="job_queue_idx")]
         constraints = [models.CheckConstraint(condition=(
-            models.Q(expected__isnull=False, actual__isnull=False) & ~models.Q(snapshot__has_key='native_storage')
-        ) | models.Q(expected__isnull=True, actual__isnull=True, snapshot__has_keys=['native_storage', 'device_source'], snapshot__device_source='actual'),
+            models.Q(expected__isnull=False, actual__isnull=False) & ~models.Q(snapshot__has_key='native_storage') & ~models.Q(snapshot__has_key='native_network')
+        ) | (models.Q(expected__isnull=True, actual__isnull=True, snapshot__device_source='actual', snapshot__has_key='device_source') & (
+            (models.Q(snapshot__has_key='native_storage') & ~models.Q(snapshot__has_key='native_network'))
+            | (models.Q(snapshot__has_key='native_network') & ~models.Q(snapshot__has_key='native_storage')))),
             name='job_inputs_match_execution_kind')]
 
 
@@ -358,6 +360,47 @@ class StorageReadiness(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['registration', 'readiness_id'], name='unique_storage_readiness')]
+
+
+class NetworkEndpoint(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey(Project, on_delete=models.PROTECT)
+    agent = models.ForeignKey(Agent, on_delete=models.PROTECT)
+    device = models.OneToOneField(Device, on_delete=models.PROTECT, related_name='network_endpoint')
+    resource = models.ForeignKey(Resource, on_delete=models.PROTECT)
+    name = models.CharField(max_length=80)
+    configuration = models.JSONField()
+    configuration_sha256 = models.CharField(max_length=64)
+    enabled = models.BooleanField(default=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    readiness_policy = models.ForeignKey('NetworkPolicy', on_delete=models.PROTECT, null=True, related_name='+')
+    latest_readiness = models.ForeignKey('NetworkReadiness', on_delete=models.PROTECT, null=True, related_name='+')
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['agent', 'configuration_sha256'], name='unique_network_endpoint')]
+
+
+class NetworkPolicy(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    registration = models.ForeignKey(NetworkEndpoint, on_delete=models.PROTECT)
+    runner_sha256 = models.CharField(max_length=64)
+    configuration_sha256 = models.CharField(max_length=64)
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class NetworkReadiness(models.Model):
+    registration = models.ForeignKey(NetworkEndpoint, on_delete=models.PROTECT)
+    policy = models.ForeignKey(NetworkPolicy, on_delete=models.PROTECT)
+    readiness_id = models.UUIDField()
+    credential = models.ForeignKey(AgentCredential, on_delete=models.PROTECT)
+    data = models.JSONField()
+    content_sha256 = models.CharField(max_length=64)
+    received_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['registration', 'readiness_id'], name='unique_network_readiness')]
 
 
 class Attempt(models.Model):

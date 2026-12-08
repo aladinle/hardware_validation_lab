@@ -13,8 +13,22 @@ from lab import storage_api, storage_directories, storage_portal
 from lab import storage_readiness
 from lab import native_dispatch
 from lab import native_evidence
+from lab import network_api, network_portal, native_network
 
 urlpatterns = [
+    path('projects/<uuid:project_id>/network-endpoints/', network_portal.endpoints, name='network_endpoints'),
+    path('api/v1/projects/<uuid:project_id>/network-endpoints', network_api.endpoints),
+    path('api/v1/projects/<uuid:project_id>/network-endpoints/<uuid:registration_id>', network_api.detail),
+    path('api/v1/projects/<uuid:project_id>/network-endpoints/<uuid:registration_id>/policy', network_api.policy),
+    path('api/v1/projects/<uuid:project_id>/network-endpoints/<uuid:registration_id>/versions', network_api.versions),
+    path('api/v1/projects/<uuid:project_id>/network-endpoints/<uuid:registration_id>/requests', network_api.requests),
+    path('api/v1/agents/<uuid:agent_id>/network-configuration', agent_api.agent_endpoint('Bearer', native_network.configuration)),
+    path('api/v1/agents/<uuid:agent_id>/network-readiness', agent_api.agent_endpoint('Bearer', native_network.attest)),
+    path('api/v1/agents/<uuid:agent_id>/network-poll', agent_api.agent_endpoint('Bearer', network_api.poll)),
+    path('api/v1/agents/<uuid:agent_id>/network-claim', agent_api.agent_endpoint('Bearer', network_api.claim)),
+    path('api/v1/agents/<uuid:agent_id>/network-control', agent_api.agent_endpoint('Bearer', network_api.control)),
+    path('api/v1/agents/<uuid:agent_id>/network-result', agent_api.agent_endpoint('Bearer', network_api.finish)),
+    path('api/v1/agents/<uuid:agent_id>/network-release', agent_api.agent_endpoint('Bearer', network_api.release)),
     path('api/v1/agents/<uuid:agent_id>/native-result', agent_api.agent_endpoint('Bearer', native_evidence.finish)),
     path('api/v1/agents/<uuid:agent_id>/native-release', agent_api.agent_endpoint('Bearer', native_evidence.release)),
     path('api/v1/jobs/<uuid:job_id>/native-release', storage_api.native_release),

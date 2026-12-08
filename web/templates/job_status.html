@@ -3,7 +3,7 @@
   {% if cancellation %}
     <p id="cancellation-progress"><strong>Cancellation:</strong> {% if cancellation.termination_confirmed %}Termination confirmed{% elif cancellation.acknowledged %}Acknowledged. Waiting for termination confirmation.{% else %}Requested. Waiting for acknowledgement.{% endif %}</p>
   {% endif %}
-  {% if stale_contact %}<p class="notice">Simulator contact is stale. The allocation remains held.</p>{% endif %}
+  {% if stale_contact %}<p class="notice">Agent contact is stale. The allocation remains held.</p>{% endif %}
   {% if job.dispatch_reason %}<p><strong>Dispatch status:</strong> <code>{{ job.dispatch_reason }}</code></p>{% endif %}
   {% if job.state == 'queued' %}<p><strong>Queue deadline:</strong> {{ job.queue_deadline|date:'M j, Y H:i T' }}{% if job.queue_deadline < now %} · elapsed{% endif %}</p>{% endif %}
   {% if job.state == 'queued' and job.snapshot.coordinated_devices %}
@@ -16,7 +16,7 @@
     <p><strong>Execution ID:</strong> <code>{{ result.execution_id }}</code> · Epoch {{ result.epoch }}</p>
     <p>Evaluation: {{ result.runner.evaluation_status }} · Cleanup: {{ result.runner.cleanup_status }} · Evidence: {{ result.runner.evidence_status }}</p>
     <p>Backend received: {{ result.received_at }} · Local process termination confirmed: {{ result.runner.termination_confirmed|yesno:'Yes,No' }}</p>
-    <p>Evidence receipt acknowledged. Reservations: {% if result.leases_released %}{% if job.snapshot.native_storage %}Released after native process, cleanup and identity checks{% else %}Released after simulator checks{% endif %}{% else %}Held{% endif %}.</p>
+    <p>Evidence receipt acknowledged. Reservations: {% if result.leases_released %}{% if job.snapshot.native_storage or job.snapshot.native_network %}Released after native process, cleanup and identity checks{% else %}Released after simulator checks{% endif %}{% else %}Held{% endif %}.</p>
     <p><a href="/api/v1/jobs/{{ job.pk }}/attempts/{{ result.execution_id }}/result">View versioned execution report (JSON)</a></p>
     <ul class="artifact-list">
       {% for output in result.outputs %}

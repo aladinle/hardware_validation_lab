@@ -14,7 +14,8 @@ from scripts.storage_protocol import canonical, execution_assignment, validate_c
 
 
 class NativeJournal:
-    def __init__(self, root, binding):
+    def __init__(self, root, binding, *, parse_assignment=execution_assignment, check_completion=validate_completion):
+        self.parse_assignment, self.check_completion = parse_assignment, check_completion
         self.root = safe_path(root)
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         safe_path(self.root)
@@ -77,7 +78,7 @@ class NativeJournal:
             return row
 
     def accept(self, packet):
-        parsed = execution_assignment(packet)
+        parsed = self.parse_assignment(packet)
         if parsed.journal_id != self.journal_id:
             raise ContractError('Assignment belongs to another durable journal.')
         raw = canonical(packet).decode()
@@ -121,7 +122,7 @@ class NativeJournal:
             db.execute("UPDATE executions SET child=?,state='RUNNING' WHERE id=? AND state='STARTING'", (canonical(identity(process.pid)).decode(), execution_id))
 
     def complete(self, packet, completion):
-        validate_completion(completion, packet)
+        self.check_completion(completion, packet)
         raw = canonical(completion).decode()
         sha = hashlib.sha256(raw.encode()).hexdigest()
         with self.connect() as db:

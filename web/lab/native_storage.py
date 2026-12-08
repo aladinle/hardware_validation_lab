@@ -4,6 +4,7 @@ from datetime import timedelta
 import re
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.http import Http404
 from django.utils import timezone
 from contracts.v1 import ContractError, exact_keys, identifier
@@ -126,7 +127,7 @@ def submit(actor, project_id, registration_id, key, payload):
 
 def expire_pending():
     now = timezone.now()
-    candidates = Job.objects.filter(state='queued', snapshot__has_key='native_storage', queue_deadline__lte=now).values_list(
+    candidates = Job.objects.filter(Q(snapshot__has_key='native_storage') | Q(snapshot__has_key='native_network'), state='queued', queue_deadline__lte=now).values_list(
         'pk', 'batch__requester_id', 'batch__project_id')
     for job_id, requester_id, project_id in list(candidates):
         with transaction.atomic():
@@ -136,4 +137,4 @@ def expire_pending():
             if job.state == 'queued' and job.queue_deadline <= now:
                 job.state, job.dispatch_reason = 'expired', 'QUEUE_DEADLINE_ELAPSED'
                 job.save(update_fields=['state', 'dispatch_reason'])
-                audit(None, job.batch.project, 'storage.request_expired', job.pk)
+                audit(None, job.batch.project, 'network.request_expired' if 'native_network' in job.snapshot else 'storage.request_expired', job.pk)

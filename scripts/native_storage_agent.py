@@ -46,15 +46,20 @@ def error_report(packet, outcome='ERROR', cleanup='UNKNOWN'):
         'timeout_seconds': packet['parameters']['timeout_seconds'], 'reason': 'NATIVE_CONTROL_OR_PROCESS_UNCERTAIN'}
 
 
-def execute(journal, packet, directory, control):
-    execution_assignment(packet)
+def execute(journal, packet, directory, control, *, protocol=None, child_script=None, child_context=None):
+    parse = protocol.execution_assignment if protocol else execution_assignment
+    release_digest = protocol.package_digest if protocol else package_digest
+    finish = protocol.completion if protocol else completion
+    failed = protocol.error_report if protocol else error_report
+    validate = protocol.validate_completion if protocol else validate_completion
+    parse(packet)
     execution_id = packet['execution_id']
-    if packet['runner_sha256'] != package_digest():
+    if packet['runner_sha256'] != release_digest():
         raise ContractError('The installed release differs from the original assignment.')
     stopped_before = control(False)['cancel_requested']
     if stopped_before:
         control(True)
-        return completion(packet, error_report(packet, 'CANCELLED', 'COMPLETE'), 'NO_LAUNCH_INTENT')
+        return finish(packet, failed(packet, 'CANCELLED', 'COMPLETE'), 'NO_LAUNCH_INTENT')
     work = safe_path(journal.root / execution_id)
     work.mkdir(exist_ok=True, mode=0o700)
     cancel_file = safe_path(work / 'cancel')
@@ -67,7 +72,7 @@ def execute(journal, packet, directory, control):
     try:
         journal.intent(execution_id)
         with stdout_path.open('xb') as stdout, stderr_path.open('xb') as stderr:
-            process = subprocess.Popen([sys.executable, '-I', str(Path(__file__).resolve()), '--child'],
+            process = subprocess.Popen([sys.executable, '-I', str(child_script or Path(__file__).resolve()), '--child'],
                 stdin=subprocess.PIPE, stdout=stdout, stderr=stderr, **tree.spawn_options())
             tree.attach(process)
             attached = True
@@ -79,7 +84,8 @@ def execute(journal, packet, directory, control):
                 control(True)
                 with cancel_file.open('xb') as signal:
                     signal.write(b'cancel'); signal.flush(); os.fsync(signal.fileno())
-            process.stdin.write(canonical({'packet': packet, 'directory': directory, 'cancel_file': str(cancel_file)}) + b'\n')
+            context = child_context if child_context is not None else {'directory': directory}
+            process.stdin.write(canonical({'packet': packet, **context, 'cancel_file': str(cancel_file)}) + b'\n')
             process.stdin.close()
             next_check, requested_at = 0, None
             while process.poll() is None:
@@ -111,8 +117,8 @@ def execute(journal, packet, directory, control):
             basis = 'WINDOWS_JOB_EMPTY'
         if not forced and basis == 'WINDOWS_JOB_EMPTY' and process.returncode in (0, 1, 2):
             report = strict_json(bounded_read(stdout_path, 65536))
-            value = completion(packet, report, basis)
-            validate_completion(value, packet)
+            value = finish(packet, report, basis)
+            validate(value, packet)
             return value
     except (OSError, ValueError, subprocess.SubprocessError, KeyboardInterrupt):
         if process is not None:
@@ -127,9 +133,9 @@ def execute(journal, packet, directory, control):
                 pass
     finally:
         tree.close()
-    report = error_report(packet, stop_reason)
+    report = failed(packet, stop_reason)
     report['duration_seconds'] = min(120, round(time.monotonic() - started, 6))
-    return completion(packet, report, basis)
+    return finish(packet, report, basis)
 
 
 def run_once(directory, state_file, journal_root, registration_id):
