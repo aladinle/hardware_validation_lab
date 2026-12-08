@@ -156,7 +156,7 @@ def job_page(request, project_id, job_id):
     template = "job_status.html" if request.GET.get("status") == "1" else "job.html"
     return render(request, template, {
         **ctx, "job": job,
-        "result": result_data(job, attempt.pk) if attempt and job.state in ("completed", "quarantined") else None,
+        "result": result_data(job, attempt.pk) if attempt and job.state in ("completed", "quarantined", "cancelled") else None,
         "history": list(attempt_history(job)), "cancellation": cancellation,
         "attempt": attempt, "can_cancel": can_cancel, "now": now, "stale_contact": stale_contact,
     })

@@ -454,6 +454,12 @@ class SimulationRelease(models.Model):
     released_at = models.DateTimeField(auto_now_add=True)
 
 
+class NativeRelease(models.Model):
+    attempt = models.OneToOneField(Attempt, on_delete=models.PROTECT, related_name='native_release')
+    proof = models.JSONField()
+    released_at = models.DateTimeField(auto_now_add=True)
+
+
 class Schedule(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     project = models.ForeignKey(Project, on_delete=models.PROTECT)

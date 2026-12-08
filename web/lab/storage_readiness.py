@@ -165,7 +165,8 @@ def attest(agent_id, raw, payload):
     if previous:
         if previous.content_sha256 != content_sha:
             raise Rejected('READINESS_CONFLICT', 'Readiness ID already has different content.', 409)
-        return {'registration_id': str(registration.pk), 'recorded': True, 'replayed': True, **readiness_data(registration)}
+        return {'registration_id': str(registration.pk), 'readiness_id': str(previous.readiness_id),
+                'recorded': True, 'replayed': True, **readiness_data(registration)}
     observation = None
     if payload['probe_status'] == 'OBSERVED':
         observation = registration.observations.filter(observation_id=identifier(payload['observation_id'])).first()
@@ -178,4 +179,5 @@ def attest(agent_id, raw, payload):
     registration.latest_readiness = report
     registration.save(update_fields=['latest_readiness'])
     audit(None, registration.project, 'storage.preflight_observed' if observation else 'storage.preflight_failed', report.pk)
-    return {'registration_id': str(registration.pk), 'recorded': True, 'replayed': False, **readiness_data(registration)}
+    return {'registration_id': str(registration.pk), 'readiness_id': str(report.readiness_id),
+            'recorded': True, 'replayed': False, **readiness_data(registration)}

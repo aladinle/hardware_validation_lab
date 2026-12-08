@@ -3,7 +3,11 @@
 {% block content %}
 <h1>Test request</h1>
 {% if job.snapshot.native_storage %}
+{% if result or job.snapshot.manifest.execution_available %}
+<div class="notice">Native filesystem check with bounded owned-file IO. Uncertain process or cleanup state keeps resources quarantined.</div>
+{% else %}
 <div class="notice">Native storage request. Physical dispatch is unavailable; no storage check is started by this request.</div>
+{% endif %}
 {% else %}
 <div class="notice">Simulator jobs use approved files or traces. Physical readiness is unknown. Uncertain allocations stay quarantined.</div>
 {% endif %}

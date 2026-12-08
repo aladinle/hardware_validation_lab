@@ -118,6 +118,8 @@ Add authorized paginated history/comparison by device/firmware/software/test ver
 
 The [M5 inventory checkpoint and remaining work](M5.md) track the authorized continuation and actual equipment evidence.
 
+Continuation labels requested by the user on 2026-12-07: **M5.1** is the bounded native directory journal/worker with immutable evidence and safe release; **M5.2** is same-journal agent restart, lost-response recovery and unavailable/restored directory handling. These label portions of M5, not replacement milestone numbers. Physical unplug/replug, other adapters, network, services, overnight and secure-phone evidence remain in the wider M5 gate below.
+
 Inventory owned equipment and choose one compatible non-destructive path; buy nothing. Native discovery/identity/readiness, fixed allowlisted read-only Windows inventory, stable reconnect upsert and registration. No assumed WSL/container USB. Retain directory storage integrity and configured local network health; serial smoke is additional only with owned drivers/equipment. Physical CAN capture needs its own real adapter; a filesystem test is not raw SSD qualification.
 
 Storage writes only bounded uniquely owned temporary files in an approved dedicated contained directory, reads/checksums, records detected capacity and enforces free-space/size/duration. Reject symlink/reparse escapes and existing-file collisions; cleanup only owned files. No raw disks/format/partition/unmount/existing overwrite/whole-drive stress. Network tests use preconfigured local endpoints and bounded traffic, not arbitrary remote targets. Automatic attach execution is opt-in, registered/ready/approved/authorized/resource-limited; unknown/replugged devices require readiness.

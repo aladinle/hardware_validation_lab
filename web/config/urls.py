@@ -12,8 +12,12 @@ from lab import schedule_api
 from lab import storage_api, storage_directories, storage_portal
 from lab import storage_readiness
 from lab import native_dispatch
+from lab import native_evidence
 
 urlpatterns = [
+    path('api/v1/agents/<uuid:agent_id>/native-result', agent_api.agent_endpoint('Bearer', native_evidence.finish)),
+    path('api/v1/agents/<uuid:agent_id>/native-release', agent_api.agent_endpoint('Bearer', native_evidence.release)),
+    path('api/v1/jobs/<uuid:job_id>/native-release', storage_api.native_release),
     path('api/v1/agents/<uuid:agent_id>/native-poll', agent_api.agent_endpoint('Bearer', native_dispatch.poll)),
     path('api/v1/agents/<uuid:agent_id>/native-claim', agent_api.agent_endpoint('Bearer', native_dispatch.claim)),
     path('api/v1/agents/<uuid:agent_id>/native-control', agent_api.agent_endpoint('Bearer', native_dispatch.control)),

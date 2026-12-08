@@ -150,9 +150,10 @@ def result_data(job, execution_id=None):
         results = results.filter(attempt_id=execution_id)
     result = results.order_by('-attempt__epoch').first()
     if result is None:return None
-    from .models import SimulationRelease
+    from .models import NativeRelease, SimulationRelease
+    release_model = NativeRelease if 'native_storage' in job.snapshot else SimulationRelease
     return {**result.report,'received_at':result.received_at.isoformat(),'lifecycle':result.attempt.state,
-            'evidence_acknowledged':True,'leases_released':SimulationRelease.objects.filter(attempt=result.attempt).exists()}
+            'evidence_acknowledged':True,'leases_released':release_model.objects.filter(attempt=result.attempt).exists()}
 
 
 def attempt_history(job):

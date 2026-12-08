@@ -102,7 +102,7 @@ def job_data(job):
     from .simulation import cancel_data
     from .models import Cancellation
     history = list(attempt_history(job))
-    latest = history[-1] if history and job.state in ('completed', 'quarantined') else {}
+    latest = history[-1] if history and job.state in ('completed', 'quarantined', 'cancelled') else {}
     return {"schema_version": 1, "id": str(job.pk), "run_id": str(job.run.pk), "batch_id": str(job.batch_id),
             "state": job.state, "outcome": 'CANCELLED' if job.state=='cancelled' else latest.get('execution_result__outcome'), "execution_available": False,
             "retry_not_before": job.retry_not_before, "attempts": history,

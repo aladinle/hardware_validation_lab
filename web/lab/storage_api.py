@@ -48,3 +48,9 @@ def native_requests(request, actor, project_id, registration_id):
     batch, created = native_storage.submit(actor, project_id, registration_id, request.headers.get('Idempotency-Key'), body(request))
     return JsonResponse({'batch_id': str(batch.pk), 'jobs': [job_data(job) for job in batch.jobs.all()],
                          'execution_available': False}, status=201 if created else 200)
+
+
+@api_view(['POST'])
+def native_release(request, actor, job_id):
+    from .native_evidence import administrator_release
+    return JsonResponse(administrator_release(actor, job_id, body(request)))

@@ -194,6 +194,24 @@ class NativeDispatchTests(AllocationFixture, TestCase):
         self.assertEqual(self.api('claim', identity).status_code, 200)
         self.assertEqual(attempt.leases.filter(released_at=None).count(), 4)
 
+    def test_claim_receipt_survives_quarantine_for_missing_ledger_detection(self):
+        _, _, identity = self.allocation()
+        self.assertTrue(self.api('claim', identity).json()['launch_allowed'])
+        later = timezone.now() + timedelta(seconds=31)
+        with patch('lab.native_dispatch.timezone.now', return_value=later):
+            reply = self.api('poll', self.poll_payload())
+        self.assertIsNone(reply.json()['assignment'])
+        self.assertTrue(reply.json()['ever_claimed'])
+        self.assertEqual(reply.json()['reconciliation']['execution_id'], identity['execution_id'])
+
+    def test_unclaimed_cancellation_can_be_reconciled_without_execution(self):
+        job, _, identity = self.allocation()
+        request_cancel(Actor(self.users[Role.OPERATOR].pk), job.pk)
+        reply = self.api('poll', self.poll_payload())
+        self.assertIsNone(reply.json()['assignment'])
+        self.assertFalse(reply.json()['ever_claimed'])
+        self.assertEqual(reply.json()['reconciliation']['execution_id'], identity['execution_id'])
+
     def test_revoked_requester_stops_claim_and_commits_quarantine(self):
         job, attempt, identity = self.allocation()
         TestGrant.objects.filter(membership=self.members[Role.OPERATOR], version=self.version).delete()

@@ -16,7 +16,7 @@
     <p><strong>Execution ID:</strong> <code>{{ result.execution_id }}</code> · Epoch {{ result.epoch }}</p>
     <p>Evaluation: {{ result.runner.evaluation_status }} · Cleanup: {{ result.runner.cleanup_status }} · Evidence: {{ result.runner.evidence_status }}</p>
     <p>Backend received: {{ result.received_at }} · Local process termination confirmed: {{ result.runner.termination_confirmed|yesno:'Yes,No' }}</p>
-    <p>Evidence receipt acknowledged. Reservations: {% if result.leases_released %}Released after simulator checks{% else %}Held{% endif %}.</p>
+    <p>Evidence receipt acknowledged. Reservations: {% if result.leases_released %}{% if job.snapshot.native_storage %}Released after native process, cleanup and identity checks{% else %}Released after simulator checks{% endif %}{% else %}Held{% endif %}.</p>
     <p><a href="/api/v1/jobs/{{ job.pk }}/attempts/{{ result.execution_id }}/result">View versioned execution report (JSON)</a></p>
     <ul class="artifact-list">
       {% for output in result.outputs %}

@@ -48,8 +48,13 @@ def manifest(adapter_sha256):
 
 def package_digest():
     from scripts.storage_readiness import ADAPTER_FILES
-    files = (*ADAPTER_FILES, 'storage_protocol.py')
+    files = (*ADAPTER_FILES, 'storage_protocol.py', 'native_storage_journal.py', 'native_storage_agent.py')
     content = {name: hashlib.sha256((Path(__file__).parent / name).read_bytes()).hexdigest() for name in files}
+    root = Path(__file__).resolve().parent.parent
+    # The native release reuses the already-reviewed containment/transport
+    # primitives. Pin their shipped source too, without modifying the simulator wheel.
+    content.update({str(path.relative_to(root)).replace('\\', '/'): hashlib.sha256(path.read_bytes()).hexdigest()
+                    for package in ('agent', 'contracts', 'workloads') for path in (root / package).glob('*.py')})
     return hashlib.sha256(json.dumps(content, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
@@ -140,3 +145,84 @@ def execution_assignment(value):
     return NativeExecutionAssignment(request=request, journal_id=identifier(value['journal_id']),
         runner_sha256=sha256(value['runner_sha256']), readiness_id=identifier(value['readiness_id']),
         version_id=identifier(value['version_id']), manifest_sha256=sha256(value['manifest_sha256']), worker_resource_id=worker)
+
+
+def canonical(value):
+    return json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()
+
+
+def human_report(report):
+    return ('Native Windows directory storage\n'
+            f"Outcome: {report['outcome']}\nEvaluation: {report['evaluation_status']}\nCleanup: {report['cleanup_status']}\n"
+            f"Written/read bytes: {report.get('written_bytes', 0)}/{report.get('read_bytes', 0)}\n"
+            f"SHA-256 written: {report.get('sha256_written')}\nSHA-256 read: {report.get('sha256_read')}\n"
+            'Hardware readiness: NOT_EVALUATED\n')
+
+
+def validate_completion(value, packet):
+    parsed = execution_assignment(packet)
+    exact_keys(value, {'schema_version', 'execution_id', 'epoch', 'journal_id', 'runner_sha256', 'assignment_sha256',
+        'outcome', 'evaluation_status', 'cleanup_status', 'evidence_status', 'termination_confirmed',
+        'quarantine_required', 'process_basis', 'duration_seconds', 'report'})
+    if (type(value['schema_version']) is not int or value['schema_version'] != 1
+            or value['execution_id'] != parsed.request.execution_id or type(value['epoch']) is not int or value['epoch'] != parsed.request.epoch
+            or value['journal_id'] != parsed.journal_id or value['runner_sha256'] != parsed.runner_sha256
+            or value['assignment_sha256'] != hashlib.sha256(canonical(packet)).hexdigest()):
+        raise ContractError('Completion identity differs from its original assignment.')
+    if (value['outcome'] not in ('PASS', 'FAIL', 'ERROR', 'CANCELLED', 'TIMEOUT')
+            or value['evaluation_status'] not in ('EVALUATED', 'NOT_EVALUATED')
+            or value['cleanup_status'] not in ('COMPLETE', 'UNKNOWN') or value['evidence_status'] != 'COMPLETE'
+            or type(value['termination_confirmed']) is not bool or type(value['quarantine_required']) is not bool):
+        raise ContractError('Invalid native result status.')
+    import math
+    if type(value['duration_seconds']) not in (int, float) or not math.isfinite(value['duration_seconds']) or not 0 <= value['duration_seconds'] <= 120:
+        raise ContractError('Invalid native measured duration.')
+    if value['process_basis'] not in ('WINDOWS_JOB_EMPTY', 'NO_LAUNCH_INTENT', 'UNCERTAIN'):
+        raise ContractError('Unknown process termination basis.')
+    if value['termination_confirmed'] != (value['process_basis'] != 'UNCERTAIN'):
+        raise ContractError('Termination requires confirmed process containment or no launch intent.')
+    unsafe = not value['termination_confirmed'] or value['cleanup_status'] != 'COMPLETE'
+    if value['quarantine_required'] is not unsafe:
+        raise ContractError('Uncertain process or cleanup requires quarantine.')
+    report = value['report']
+    allowed = {'schema_version', 'source', 'observed_at', 'outcome', 'evaluation_status', 'cleanup_status', 'hardware_readiness',
+        'requested_bytes', 'written_bytes', 'read_bytes', 'timeout_seconds', 'sha256_written', 'sha256_read', 'reason',
+        'winerror', 'duration_seconds', 'volume_id', 'directory_key', 'marker_sha256', 'total_bytes', 'available_bytes',
+        'capacity_scope', 'temporary_file'}
+    if (not isinstance(report, dict) or set(report) - allowed or len(canonical(value)) > 65536
+            or report.get('source') != 'windows_directory_storage' or report.get('hardware_readiness') != 'NOT_EVALUATED'
+            or any(report.get(key) != value[key] for key in ('outcome', 'evaluation_status', 'cleanup_status'))):
+        raise ContractError('Invalid bounded native evidence schema.')
+    if type(report.get('schema_version')) is not int or report['schema_version'] != 1:
+        raise ContractError('Invalid native report version.')
+    if report.get('requested_bytes') != parsed.request.parameters.size_bytes or report.get('timeout_seconds') != parsed.request.parameters.timeout_seconds:
+        raise ContractError('Report bounds differ from the approved request.')
+    for key in ('written_bytes', 'read_bytes'):
+        if type(report.get(key)) is not int or not 0 <= report[key] <= parsed.request.parameters.size_bytes:
+            raise ContractError('Invalid native report byte counts.')
+    if report.get('reason') not in ('MATCH', 'CONTENT_MISMATCH', 'CANCELLED', 'TIMEOUT', 'STORAGE_REJECTED',
+                                   'IO_OR_CONFIGURATION_ERROR', 'NATIVE_CONTROL_OR_PROCESS_UNCERTAIN'):
+        raise ContractError('Invalid native diagnostic reason.')
+    if 'temporary_file' in report and (not isinstance(report['temporary_file'], str) or not re.fullmatch(r'hvl-check-[0-9a-f]{32}\.bin', report['temporary_file'])):
+        raise ContractError('Evidence may name only the owned temporary file, never a host path.')
+    if value['process_basis'] == 'NO_LAUNCH_INTENT' and (report['written_bytes'] or report['read_bytes']):
+        raise ContractError('Unstarted work cannot report storage IO.')
+    if value['outcome'] in ('PASS', 'FAIL'):
+        if value['evaluation_status'] != 'EVALUATED' or value['process_basis'] != 'WINDOWS_JOB_EMPTY':
+            raise ContractError('Evaluated IO requires confirmed native process completion.')
+        if report.get('requested_bytes') != parsed.request.parameters.size_bytes:
+            raise ContractError('Report size differs from the approved request.')
+        for key in ('written_bytes', 'read_bytes'):
+            if type(report.get(key)) is not int or not 0 <= report[key] <= report['requested_bytes']:
+                raise ContractError('Invalid bounded byte count.')
+        for key in ('sha256_written', 'sha256_read'):
+            sha256(report.get(key))
+        for key in ('volume_id', 'directory_key', 'marker_sha256'):
+            if report.get(key) != getattr(parsed.request, key):
+                raise ContractError('Evaluated IO used a different directory identity.')
+        if value['outcome'] == 'PASS' and (report['written_bytes'] != report['requested_bytes'] or report['read_bytes'] != report['requested_bytes']
+                or report['sha256_written'] != report['sha256_read']):
+            raise ContractError('PASS contradicts checksum or byte counts.')
+    elif value['evaluation_status'] != 'NOT_EVALUATED':
+        raise ContractError('Infrastructure outcomes are not evaluated assertions.')
+    return value

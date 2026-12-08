@@ -14,7 +14,7 @@ from scripts.storage_protocol import execution_assignment, package_digest, param
 from scripts.storage_readiness import adapter_digest
 from .agent_services import authenticate_agent
 from .dispatch import ASSIGNMENT_WINDOW, CONTACT_WINDOW, MAX_WORKER_SLOTS, resource, slot_keys
-from .models import (Agent, AgentCredential, Attempt, Cancellation, DispatchPolicy, Job, Lease, Project,
+from .models import (Agent, AgentCredential, Attempt, Cancellation, DispatchPolicy, ExecutionEvent, Job, Lease, Project,
                      Resource, StorageDirectory, TestApproval, TestGrant, User)
 from .native_storage import expire_pending, registration_scope
 from .recovery import allocation_failure, quarantine
@@ -218,7 +218,7 @@ def safety_reason(attempt, leases):
     return None
 
 
-def receiver(agent_id, raw, payload):
+def receiver(agent_id, raw, payload, *, allow_released=False):
     execution_id = identifier(payload['execution_id'])
     # Match requester -> project -> agent -> attempt, like cancellation/security.
     valid = AgentCredential.objects.filter(agent_id=agent_id, digest=digest(raw), revoked_at=None, expires_at__gt=timezone.now()).exists()
@@ -231,6 +231,8 @@ def receiver(agent_id, raw, payload):
     if (attempt is None or type(payload['epoch']) is not int or payload['epoch'] != attempt.epoch
             or not isinstance(payload['claim_token'], str) or not hmac.compare_digest(digest(payload['claim_token']), attempt.claim_digest)):
         raise Rejected('STALE_CLAIM', 'Native claim identity mismatch.', 409)
+    if allow_released and hasattr(attempt, 'native_release'):
+        return attempt, []
     leases = ownership(attempt)
     return attempt, leases
 
@@ -262,8 +264,11 @@ def poll(agent_id, raw, payload):
             quarantine(current, reason)
         cancellation = Cancellation.objects.filter(job=current.job).exists()
         response.update(execution_id=str(current.pk), state=current.state, cancel_requested=cancellation)
+        response['ever_claimed'] = current.events.filter(sequence=1, kind='native_claim_accepted').exists()
         if not reason and not cancellation:
             response.update(assignment=packet(current), redelivered=True)
+        else:
+            response['reconciliation'] = packet(current)
     first = agent.journal_id is None
     agent.journal_id, agent.execution_package_sha256 = journal_id, payload['runner_sha256']
     agent.execution_platform, agent.execution_contact_at = 'Windows', timezone.now()
@@ -286,6 +291,8 @@ def claim(agent_id, raw, payload):
         attempt.state = 'running'
         attempt.save(update_fields=['state'])
         Job.objects.filter(pk=attempt.job_id).update(state='running')
+        ExecutionEvent.objects.create(attempt=attempt, sequence=1, kind='native_claim_accepted',
+            body_sha256=checksum({'execution_id': str(attempt.pk), 'epoch': attempt.epoch, 'journal_id': attempt.assignment['journal_id']}))
         audit(None, attempt.job.batch.project, 'storage.claim_accepted', attempt.pk)
     attempt.agent.execution_contact_at = timezone.now()
     attempt.agent.save(update_fields=['execution_contact_at'])

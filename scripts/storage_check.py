@@ -58,7 +58,7 @@ def validated_marker(storage, root, volume):
         yield raw
 
 
-def check_storage(directory, size_bytes=MIB, timeout=10, cancel=None):
+def check_storage(directory, size_bytes=MIB, timeout=10, cancel=None, expected_identity=None):
     validate_limits(size_bytes, timeout)
     directory = directory_path(directory)
     started = time.monotonic()
@@ -86,7 +86,13 @@ def check_storage(directory, size_bytes=MIB, timeout=10, cancel=None):
             volume = storage.volume(root)
             report.update(volume)
             report["capacity_scope"] = "filesystem_space_available_to_caller"
-            with validated_marker(storage, root, volume):
+            with validated_marker(storage, root, volume) as marker_raw:
+                observed_identity = {'volume_id': volume['volume_id'],
+                    'directory_key': hashlib.sha256(ntpath.normcase(root).encode()).hexdigest(),
+                    'marker_sha256': hashlib.sha256(marker_raw).hexdigest()}
+                report.update(observed_identity)
+                if expected_identity is not None and observed_identity != expected_identity:
+                    raise StorageRejected('The pinned directory differs from the assigned identity.')
                 if volume["available_bytes"] < MIN_FREE_BYTES + size_bytes:
                     raise StorageRejected("Insufficient free space for the bounded test and reserve.")
                 interrupted()
@@ -132,9 +138,14 @@ def check_storage(directory, size_bytes=MIB, timeout=10, cancel=None):
         report["cleanup_status"] = "UNKNOWN"
         if file_closed:
             try:
-                if not Path(temporary).exists():
-                    report["cleanup_status"] = "COMPLETE"
-            except OSError:
+                with storage.pinned_directory(directory) as cleanup_root:
+                    cleanup_volume = storage.volume(cleanup_root)
+                    with validated_marker(storage, cleanup_root, cleanup_volume) as cleanup_marker:
+                        same_identity = (cleanup_volume['volume_id'] == report.get('volume_id')
+                            and hashlib.sha256(cleanup_marker).hexdigest() == report.get('marker_sha256'))
+                        if same_identity and not Path(temporary).exists():
+                            report["cleanup_status"] = "COMPLETE"
+            except (OSError, ValueError):
                 pass
     report["duration_seconds"] = round(time.monotonic() - started, 6)
     return report

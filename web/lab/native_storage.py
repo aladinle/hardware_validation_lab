@@ -35,7 +35,7 @@ def registration_scope(actor, project_id, registration_id, *, author=False):
 
 
 @transaction.atomic
-def publish(actor, project_id, registration_id, payload):
+def publish(actor, project_id, registration_id, payload, *, executable=False):
     user, project, _, _, registration = registration_scope(actor, project_id, registration_id, author=True)
     exact_keys(payload, {'name'})
     policy = registration.readiness_policy
@@ -43,6 +43,11 @@ def publish(actor, project_id, registration_id, payload):
         raise Rejected('POLICY_REQUIRED', 'Review the current native adapter before publication.', 409)
     definition = edit_draft(actor, project.pk, {'name': payload['name'], 'header_bytes': 0})
     content = manifest(policy.adapter_sha256)
+    if executable:
+        from .native_dispatch import enabled
+        from scripts.storage_protocol import executable_manifest, package_digest
+        enabled()
+        content = executable_manifest(policy.adapter_sha256, package_digest())
     version = TestVersion.objects.create(definition=definition, number=1, manifest=content,
         manifest_sha256=checksum(content), created_by=user)
     # Approval and execution grants use the existing independent administrator services.
