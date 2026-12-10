@@ -8,6 +8,8 @@ Combine the original user brief (sections 1-8) with LabFlow Detailed Implementat
 
 **M4's local CI client and reporting are merged into local main.** See [M4.md](M4.md) and [STATUS.md](STATUS.md) for evidence and limits. Hosted CI remains a separate part of the M4 gate. Simulated release requires current stopped, cleanup, evidence, readiness and fencing proof.
 
+**2026-12-09 closeout:** hosted M4 normal/deliberate-red runs and downloaded archive contents have been verified; see M4/STATUS for exact run IDs and checksums. The selected [M5 bounded baseline](M5-CLOSEOUT.md) is reconciled with actual Windows USB/reconnect, configured network, user-systemd and physical-iPhone evidence. The user explicitly accepted Task 6's partial 114-check/1h53m result and waived a full-duration rerun for progression; the original eight-hour criterion is not relabeled as measured PASS. Other equipment/platform/deployment gates keep their stated limits. The next separately authorized implementation gate is M6A; no M6 work starts automatically.
+
 Initial target: one lab, one or two stations, one device per job, independent parallel jobs, desktop and phone browsers. Projects remain authorization boundaries within a lab. Coordinated multi-device work is retained for its own later gate. No Apple affiliation/certification or validation on unavailable Mac hardware. No shared human credentials, invented results or claimed physical validation from simulation.
 
 ## Stack and structure
