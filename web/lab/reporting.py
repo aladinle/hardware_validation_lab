@@ -5,12 +5,18 @@ from django.db.models import Count, OuterRef, Q, Subquery
 from django.http import Http404
 
 from contracts.v1 import ContractError, identifier
-from .models import ExecutionResult
+from .models import ExecutionResult, Job
 
 PAGE_SIZE = 25
 
 
+def history_jobs(permitted):
+    # Keep authorization in a live subquery; don't join its fetch graph into reports.
+    return Job.objects.filter(pk__in=permitted.order_by().values("pk")).select_related("cancellation")
+
+
 def history(query, params):
+    query = history_jobs(query)
     stored = ExecutionResult.objects.filter(attempt__job_id=OuterRef("pk"))
     query = query.annotate(
         recorded_outcome=Subquery(stored.order_by("-attempt__epoch").values("outcome")[:1]),

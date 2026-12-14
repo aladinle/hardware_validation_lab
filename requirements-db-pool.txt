@@ -1,0 +1,3 @@
+# Optional isolated PostgreSQL pool profile; normal requirements remain unchanged.
+-r requirements.lock
+psycopg-pool==3.3.4

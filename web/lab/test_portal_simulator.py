@@ -7,7 +7,7 @@ from django.db import connection
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
-from .models import Attempt, Cancellation, Device, DeviceGrant, Job
+from .models import Attempt, Cancellation, Device, DeviceGrant, Job, Resource
 from .simulation import request_cancel
 from .submissions import Actor, submit
 from .test_dispatch import DispatchFixture
@@ -74,6 +74,13 @@ class SimulatorPortalTests(DispatchFixture, TestCase):
             self.assertEqual(self.client.post(url).status_code, 409)
         legacy = reverse("queue_simulator", args=[self.project.pk, self.old_version.pk])
         self.assertEqual(self.client.get(legacy).status_code, 404)
+
+    def test_station_inventory_retains_live_quarantine_label(self):
+        Resource.objects.update_or_create(project=self.project, kind='device', key=str(self.device.pk),
+                                         defaults={'quarantined': True})
+        for section in ('overview', 'devices'):
+            self.assertContains(self.client.get(reverse('section', args=[self.project.pk, section])),
+                                'Simulator unavailable due to quarantine')
 
     def test_independent_batch_shows_partial_state_and_filters_revoked_items(self):
         second = Device.objects.create(project=self.project, name="Other station", source="simulated",

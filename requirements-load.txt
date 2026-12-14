@@ -1,0 +1,2 @@
+# Optional isolated load-generator environment; never install into the app venv.
+-r requirements-load.lock

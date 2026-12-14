@@ -84,6 +84,14 @@ def station_rows(devices):
     from .models import AgentDevice, DispatchPolicy, Lease, Resource, StorageDirectory
     from .simulation import require_ready
     rows = []
+    devices = list(devices)
+    policies = {policy.device_id: policy for policy in DispatchPolicy.objects.filter(
+        device_id__in=[device.pk for device in devices], enabled=True,
+    ).select_related("agent", "version__definition")}
+    registered_directories = set(StorageDirectory.objects.filter(
+        device_id__in=[device.pk for device in devices if device.source == "actual" and device.enabled],
+        enabled=True,
+    ).values_list("device_id", flat=True))
     capacity = settings.SIMULATOR_WORKER_SLOTS
     held_slots = Lease.objects.filter(resource__kind='global', resource__project=None, released_at=None)
     global_held = held_slots.count()
@@ -91,10 +99,10 @@ def station_rows(devices):
         project=None, kind='global', key__in=slot_keys(capacity), quarantined=True,
     ).exclude(pk__in=held_slots.values('resource_id')).count()
     for device in devices:
-        policy = DispatchPolicy.objects.filter(device=device, enabled=True).select_related("agent", "version").first()
+        policy = policies.get(device.pk)
         if device.source != "simulated" or not device.enabled:
             label = "Disabled" if not device.enabled else "Catalog inventory · Not registered"
-            if device.enabled and device.source == "actual" and StorageDirectory.objects.filter(device=device, enabled=True).exists():
+            if device.pk in registered_directories:
                 label = "Directory registered · Readiness not evaluated"
         elif policy is None or policy.agent.project_id != device.project_id or policy.version.definition.project_id != device.project_id:
             label = "Not registered for simulator dispatch"
