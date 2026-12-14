@@ -1,6 +1,5 @@
 """Isolated loopback, pre-authenticated read-only portal load review."""
 import re
-from copy import deepcopy
 from .settings import *  # noqa: F403
 
 if (os.environ.get('LAB_LOAD_TEST') != '1' or os.environ.get('LAB_DB') != 'postgres'
@@ -22,9 +21,5 @@ EMAIL_FILE_PATH = LOAD_RUNTIME / 'mail'
 ROOT_URLCONF = 'config.load_urls'
 MIDDLEWARE = ['lab.load_review.LoadBoundaryMiddleware', *MIDDLEWARE]
 
-# Process-wide Django/psycopg pool survives runserver's per-socket thread cleanup.
-# Opt in only for this isolated profile; normal application settings stay unchanged.
-if os.environ.get('LAB_LOAD_DB_POOL') == '1':
-    DATABASES = deepcopy(DATABASES)
-    DATABASES['default'].update(CONN_MAX_AGE=0, CONN_HEALTH_CHECKS=True,
-        OPTIONS={'pool': {'min_size': 1, 'max_size': 8, 'timeout': 5}})
+# Keep the load switch independent, including when normal portal pooling is enabled.
+DATABASES = {'default': configure_pool(DATABASES['default'], 'LAB_LOAD_DB_POOL')}

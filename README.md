@@ -58,6 +58,11 @@ Non-container alternative: use an already installed PostgreSQL 16+ server on Lin
 
 ## Checks and learning
 
+Optional PostgreSQL connection pooling for the normal portal is documented in
+[the pool setup and rollback guide](docs/DB-POOL.md). Install `requirements-db-pool.txt`
+and set `LAB_DB_POOL=1` only for the intended portal process; the default is off.
+The isolated load profile retains its independent `LAB_LOAD_DB_POOL` switch.
+
 ```powershell
 .\scripts\lab.ps1 -Action check
 .\scripts\lab.ps1 -Action test

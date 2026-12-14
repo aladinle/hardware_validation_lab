@@ -2,6 +2,7 @@ import os
 import sys
 from pathlib import Path
 from django.core.exceptions import ImproperlyConfigured
+from .database_pool import configure_pool
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE_DIR.parent))
@@ -54,6 +55,7 @@ else:
     DATABASES = {"default": {"ENGINE": "django.db.backends.postgresql", "NAME": os.environ["PGDATABASE"],
                             "USER": os.environ["PGUSER"], "PASSWORD": os.environ["PGPASSWORD"],
                             "HOST": os.environ.get("PGHOST", "127.0.0.1"), "PORT": os.environ.get("PGPORT", "5432")}}
+DATABASES['default'] = configure_pool(DATABASES['default'], 'LAB_DB_POOL')
 AUTH_USER_MODEL = "lab.User"
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
